@@ -23,7 +23,9 @@ public static class EnumExtensions
             return true;
         }
 
-        if (PostStatusFilterExtensions.TryParse(trimmed, out status, ignoreCase: true, allowMatchingMetadataAttribute: true))
+        if (!IsNumericLike(trimmed)
+            && PostStatusFilterExtensions.TryParse(trimmed, out status, ignoreCase: true, allowMatchingMetadataAttribute: true)
+            && PostStatusFilterExtensions.IsDefined(status))
         {
             return true;
         }
@@ -35,8 +37,21 @@ public static class EnumExtensions
     public static string ToSlug(this ProjectCategory category) =>
         category.ToStringFast(useMetadataAttributes: true);
 
-    public static bool TryParseProjectCategory(ReadOnlySpan<char> value, out ProjectCategory category) =>
-        ProjectCategoryExtensions.TryParse(value.Trim(), out category, ignoreCase: false, allowMatchingMetadataAttribute: true);
+    public static bool TryParseProjectCategory(ReadOnlySpan<char> value, out ProjectCategory category)
+    {
+        ReadOnlySpan<char> trimmed = value.Trim();
+        if (!trimmed.IsEmpty
+            && !IsNumericLike(trimmed)
+            && ProjectCategoryExtensions.TryParse(trimmed, out category, ignoreCase: false, allowMatchingMetadataAttribute: true)
+            && ProjectCategoryExtensions.IsDefined(category)
+            && trimmed.Equals(category.ToSlug(), StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        category = default;
+        return false;
+    }
 
     public static string ToSlug(this PostCategory category) =>
         category.ToStringFast(useMetadataAttributes: true);
@@ -48,6 +63,22 @@ public static class EnumExtensions
         _ => category.ToStringFast(useMetadataAttributes: true),
     };
 
-    public static bool TryParsePostCategory(ReadOnlySpan<char> value, out PostCategory category) =>
-        PostCategoryExtensions.TryParse(value.Trim(), out category, ignoreCase: false, allowMatchingMetadataAttribute: true);
+    public static bool TryParsePostCategory(ReadOnlySpan<char> value, out PostCategory category)
+    {
+        ReadOnlySpan<char> trimmed = value.Trim();
+        if (!trimmed.IsEmpty
+            && !IsNumericLike(trimmed)
+            && PostCategoryExtensions.TryParse(trimmed, out category, ignoreCase: false, allowMatchingMetadataAttribute: true)
+            && PostCategoryExtensions.IsDefined(category)
+            && trimmed.Equals(category.ToSlug(), StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        category = default;
+        return false;
+    }
+
+    private static bool IsNumericLike(ReadOnlySpan<char> value) =>
+        value.Length > 0 && (char.IsAsciiDigit(value[0]) || value[0] == '-' || value[0] == '+');
 }

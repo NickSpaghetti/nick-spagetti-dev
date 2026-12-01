@@ -3,7 +3,7 @@ using NetEscapades.EnumGenerators;
 
 namespace NickSpaghetti.Web.Models.Enums;
 
-[EnumExtensions]
+[EnumExtensions(MetadataSource = MetadataSource.EnumMemberAttribute)]
 public enum PostStatusFilter
 {
     [EnumMember(Value = "all")]

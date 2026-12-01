@@ -152,7 +152,7 @@ public sealed partial class AdminAuthService(
             return _cachedKeys;
         }
 
-        if (forceRefresh && _cachedKeys is not null && now - _lastForcedRefreshAt < ForcedRefreshCooldown)
+        if (forceRefresh && now - _lastForcedRefreshAt < ForcedRefreshCooldown)
         {
             return _cachedKeys;
         }
@@ -166,7 +166,7 @@ public sealed partial class AdminAuthService(
                 return _cachedKeys;
             }
 
-            if (forceRefresh && _cachedKeys is not null && now - _lastForcedRefreshAt < ForcedRefreshCooldown)
+            if (forceRefresh && now - _lastForcedRefreshAt < ForcedRefreshCooldown)
             {
                 return _cachedKeys;
             }

@@ -120,7 +120,7 @@ routes = [
     "/",
     "/devlogs",
     "/posts/worst-case-post-001",
-    "/devlogs?q=Lorem",
+    "/devlogs?q=Worst",
     "/projects",
     "/rss.xml",
     "/sitemap.xml",
