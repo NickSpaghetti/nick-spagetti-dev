@@ -92,12 +92,16 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
 
         // Edit post -> uncheck Save as draft -> save -> now 200 publicly with #playwright-tag
         await page.GotoAsync($"{fixture.BaseUrl}/admin?status=draft");
-        await page.Locator("tr", new PageLocatorOptions { HasTextString = "E2E Draft Post" }).Locator("a", new LocatorLocatorOptions { HasTextString = "edit" }).ClickAsync();
-        await page.WaitForURLAsync("**/edit");
+        await page.RunAndWaitForResponseAsync(
+            async () => await page.Locator("tr", new PageLocatorOptions { HasTextString = "E2E Draft Post" }).Locator("a", new LocatorLocatorOptions { HasTextString = "edit" }).ClickAsync(),
+            r => r.Url.EndsWith("/edit", StringComparison.Ordinal) && r.Request.Method == "GET");
+        await page.WaitForSelectorAsync("button[type='submit']:has-text('save changes')");
         await page.Locator("input[name='saveAsDraft']").UncheckAsync();
         await page.Locator("input[name='title']").FillAsync("E2E Published Post");
-        await page.Locator("button[type='submit']", new PageLocatorOptions { HasTextString = "save changes" }).ClickAsync();
-        await page.WaitForURLAsync("**/admin");
+        await page.RunAndWaitForResponseAsync(
+            async () => await page.Locator("button[type='submit']", new PageLocatorOptions { HasTextString = "save changes" }).ClickAsync(),
+            r => r.Url.EndsWith("/edit", StringComparison.Ordinal) && r.Request.Method == "POST");
+        await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
 
         IResponse? publishedPublic = await page.GotoAsync($"{fixture.BaseUrl}/posts/e2e-draft-post");
         Assert.Equal(200, publishedPublic!.Status);
@@ -117,8 +121,10 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
         await page.Locator("#delete-modal-input").FillAsync("E2E Published Post");
         Assert.False(await confirmBtn.IsDisabledAsync());
 
-        await confirmBtn.ClickAsync();
-        await page.WaitForURLAsync("**/admin");
+        await page.RunAndWaitForResponseAsync(
+            async () => await confirmBtn.ClickAsync(),
+            r => r.Url.EndsWith("/delete", StringComparison.Ordinal) && r.Request.Method == "POST");
+        await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
 
         IResponse? afterDelete = await page.GotoAsync($"{fixture.BaseUrl}/posts/e2e-draft-post");
         Assert.Equal(404, afterDelete!.Status);
