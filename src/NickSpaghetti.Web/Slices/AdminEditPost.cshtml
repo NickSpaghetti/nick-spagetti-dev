@@ -68,6 +68,6 @@
     public LayoutViewModel LayoutModel => new(
         $"Edit: {Model.Post.Title} — Admin",
         "Edit blog post or devlog entry.",
-        string.Empty,
+        NavSection.None,
         LoadHtmx: true);
 }

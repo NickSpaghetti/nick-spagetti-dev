@@ -1,3 +1,4 @@
+using NickSpaghetti.Web.Extensions;
 using NickSpaghetti.Web.Models;
 using NickSpaghetti.Web.Models.Exceptions;
 
@@ -6,8 +7,7 @@ namespace NickSpaghetti.Web.Services;
 public sealed partial class ProjectService
 {
     private static bool IsValidCategory(ReadOnlySpan<char> category) =>
-        category.Equals("repo", StringComparison.Ordinal)
-        || category.Equals("beastcoast", StringComparison.Ordinal);
+        EnumExtensions.TryParseProjectCategory(category, out _);
 
     private static void ValidateCategoryFilter(string? category)
     {

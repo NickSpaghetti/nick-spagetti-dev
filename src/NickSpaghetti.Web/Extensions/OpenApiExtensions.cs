@@ -1,3 +1,4 @@
+using NickSpaghetti.Web.Models.Enums;
 using NickSpaghetti.Web.Services;
 
 namespace NickSpaghetti.Web.Extensions;
@@ -36,7 +37,11 @@ internal static class OpenApiExtensions
                             }
                             else if (path is not null && path.Contains("projects", StringComparison.Ordinal))
                             {
-                                schema.Enum = [System.Text.Json.Nodes.JsonValue.Create("repo")!, System.Text.Json.Nodes.JsonValue.Create("beastcoast")!];
+                                schema.Enum =
+                                [
+                                    System.Text.Json.Nodes.JsonValue.Create(ProjectCategory.Repo.ToSlug())!,
+                                    System.Text.Json.Nodes.JsonValue.Create(ProjectCategory.BeastCoast.ToSlug())!,
+                                ];
                             }
                         }
                         else if (param.Name is "page" or "pageSize")

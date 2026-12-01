@@ -94,8 +94,8 @@
           <input class="search-input" name="slug" placeholder="slug (e.g. beastcoast-engine)" required />
           <input class="search-input" name="name" placeholder="Project Name" required />
           <select class="search-input" name="category" aria-label="Project category">
-            <option value="repo">repo</option>
-            <option value="beastcoast">beastcoast</option>
+            <option value="@ProjectCategory.Repo.ToSlug()">@ProjectCategory.Repo.ToSlug()</option>
+            <option value="@ProjectCategory.BeastCoast.ToSlug()">@ProjectCategory.BeastCoast.ToSlug()</option>
           </select>
           <input class="search-input" type="number" name="featuredOrder" value="10" placeholder="Order" aria-label="Featured order" />
         </div>
@@ -266,6 +266,6 @@
     public LayoutViewModel LayoutModel => new(
         "Admin — Nick Spaghetti",
         "Protected content management for nick-spagetti-dev.",
-        string.Empty,
+        NavSection.None,
         LoadHtmx: true);
 }

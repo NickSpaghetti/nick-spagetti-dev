@@ -1,3 +1,4 @@
+using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.Dtos;
 using NickSpaghetti.Web.Models;
 using NickSpaghetti.Web.Models.Exceptions;
@@ -14,7 +15,7 @@ internal static class HomeEndpoints
     private const string PublicEdgeCacheControl = "public, max-age=0, s-maxage=300";
 
     private static bool IsHtmxRequest(HttpRequest request) =>
-        request.Headers.TryGetValue("HX-Request", out Microsoft.Extensions.Primitives.StringValues val)
+        request.Headers.TryGetValue(HttpHeaderNames.HxRequest, out Microsoft.Extensions.Primitives.StringValues val)
         && string.Equals(val.ToString(), "true", StringComparison.OrdinalIgnoreCase);
 
     private static void ApplyPublicCacheHeaders(HttpResponse response, bool isHtmxFragment = false)
@@ -22,7 +23,7 @@ internal static class HomeEndpoints
         if (isHtmxFragment)
         {
             response.Headers.CacheControl = "private, no-store";
-            response.Headers.Append("Vary", "HX-Request");
+            response.Headers.Append(HttpHeaderNames.Vary, HttpHeaderNames.HxRequest);
             return;
         }
 
@@ -49,7 +50,7 @@ internal static class HomeEndpoints
                 ApplyPublicCacheHeaders(response, isHtmxFragment: isHtmx);
                 if (!isHtmx)
                 {
-                    response.Headers.Append("Vary", "HX-Request");
+                    response.Headers.Append(HttpHeaderNames.Vary, HttpHeaderNames.HxRequest);
                 }
 
                 return RenderProjects(request, normalizedCategory, paged);
@@ -92,7 +93,7 @@ internal static class HomeEndpoints
                 ApplyPublicCacheHeaders(response, isHtmxFragment: isHtmx);
                 if (!isHtmx)
                 {
-                    response.Headers.Append("Vary", "HX-Request");
+                    response.Headers.Append(HttpHeaderNames.Vary, HttpHeaderNames.HxRequest);
                 }
 
                 return RenderDevlogs(request, normalizedCategory, q, normalizedTag, paged);

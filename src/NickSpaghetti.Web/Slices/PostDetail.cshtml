@@ -41,7 +41,7 @@
     public LayoutViewModel LayoutModel => new(
         $"{Model.Title} — Nick Spaghetti",
         Model.Summary,
-        "devlogs",
+        NavSection.Devlogs,
         OgImageUrl: Model.CoverImageUrl,
         OgType: "article");
 }

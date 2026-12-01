@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.Features;
+using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.Dtos;
 using NickSpaghetti.Web.Models;
 using NickSpaghetti.Web.Models.Exceptions;
@@ -13,8 +14,6 @@ namespace NickSpaghetti.Web.Endpoints;
 
 internal static class AdminEndpoints
 {
-    private const string CfAccessHeader = "Cf-Access-Jwt-Assertion";
-
     public static void MapAdminEndpoints(this WebApplication app)
     {
         RouteGroupBuilder adminUi = app.MapGroup("/admin")
@@ -39,7 +38,7 @@ internal static class AdminEndpoints
                 return Results.RazorSlice<_AdminPostsTable, AdminPostsTableViewModel>(table);
             }
 
-            string subject = httpContext.Items["AdminSubject"] as string ?? "admin";
+            string subject = httpContext.Items[HttpContextItemKeys.AdminSubject] as string ?? "admin";
             AdminViewModel dashboard = await adminService.GetDashboardAsync(subject, csrf, q, status, page, ct).ConfigureAwait(false);
             return Results.RazorSlice<Admin, AdminViewModel>(dashboard);
         });
@@ -136,7 +135,7 @@ internal static class AdminEndpoints
 
         adminUi.MapGet("/posts/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, CancellationToken ct) =>
         {
-            string subject = httpContext.Items["AdminSubject"] as string ?? "admin";
+            string subject = httpContext.Items[HttpContextItemKeys.AdminSubject] as string ?? "admin";
             AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(httpContext);
             AdminEditPostResult result = await adminService.GetEditPostAsync(id, subject, tokens.RequestToken ?? string.Empty, ct).ConfigureAwait(false);
             return result switch
@@ -352,13 +351,13 @@ internal static class AdminEndpoints
     }
 
     private static bool IsHtmxRequest(HttpRequest request) =>
-        request.Headers.TryGetValue("HX-Request", out Microsoft.Extensions.Primitives.StringValues val)
+        request.Headers.TryGetValue(HttpHeaderNames.HxRequest, out Microsoft.Extensions.Primitives.StringValues val)
         && string.Equals(val.ToString(), "true", StringComparison.OrdinalIgnoreCase);
 
     private static async ValueTask<object?> RequireCloudflareAccessAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         IAdminAuthService authService = context.HttpContext.RequestServices.GetRequiredService<IAdminAuthService>();
-        string? assertion = context.HttpContext.Request.Headers[CfAccessHeader].FirstOrDefault();
+        string? assertion = context.HttpContext.Request.Headers[HttpHeaderNames.CfAccessJwtAssertion].FirstOrDefault();
 
         AuthResult result = await authService.VerifyCloudflareAccessAsync(assertion, context.HttpContext.RequestAborted).ConfigureAwait(false);
         return result switch
@@ -386,7 +385,7 @@ internal static class AdminEndpoints
         EndpointFilterDelegate next,
         AuthenticatedAdmin admin)
     {
-        context.HttpContext.Items["AdminSubject"] = admin.Subject;
+        context.HttpContext.Items[HttpContextItemKeys.AdminSubject] = admin.Subject;
         return await next(context).ConfigureAwait(false);
     }
 

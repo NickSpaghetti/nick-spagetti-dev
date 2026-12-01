@@ -3,21 +3,21 @@
 <div class="filter-bar">
   <div class="chip-group" role="navigation" aria-label="Post status filter">
     @{
-      string allUrl = BuildAdminUrl(1, "all", Model.SearchQuery);
-      string draftUrl = BuildAdminUrl(1, "draft", Model.SearchQuery);
-      string pubUrl = BuildAdminUrl(1, "published", Model.SearchQuery);
+      string allUrl = BuildAdminUrl(1, PostStatusFilter.All, Model.SearchQuery);
+      string draftUrl = BuildAdminUrl(1, PostStatusFilter.Draft, Model.SearchQuery);
+      string pubUrl = BuildAdminUrl(1, PostStatusFilter.Published, Model.SearchQuery);
     }
-    <a class="chip @(Model.ActiveStatus == "all" ? "is-active" : "")"
+    <a class="chip @(Model.ActiveStatus == PostStatusFilter.All ? "is-active" : "")"
        href="@allUrl"
        hx-get="@allUrl"
        hx-target="#admin-posts-table"
        hx-push-url="true">all (@Model.AllCount)</a>
-    <a class="chip @(Model.ActiveStatus == "draft" ? "is-active" : "")"
+    <a class="chip @(Model.ActiveStatus == PostStatusFilter.Draft ? "is-active" : "")"
        href="@draftUrl"
        hx-get="@draftUrl"
        hx-target="#admin-posts-table"
        hx-push-url="true">drafts (@Model.DraftCount)</a>
-    <a class="chip @(Model.ActiveStatus == "published" ? "is-active" : "")"
+    <a class="chip @(Model.ActiveStatus == PostStatusFilter.Published ? "is-active" : "")"
        href="@pubUrl"
        hx-get="@pubUrl"
        hx-target="#admin-posts-table"
@@ -106,7 +106,7 @@ else
 }
 
 @functions {
-    private static string BuildAdminUrl(int page, string status, string? q)
+    private static string BuildAdminUrl(int page, PostStatusFilter status, string? q)
     {
         List<string> parts = [];
         if (page > 1)
@@ -114,9 +114,9 @@ else
             parts.Add($"page={page}");
         }
 
-        if (!string.IsNullOrWhiteSpace(status) && status != "all")
+        if (status != PostStatusFilter.All)
         {
-            parts.Add($"status={Uri.EscapeDataString(status)}");
+            parts.Add($"status={Uri.EscapeDataString(status.ToQueryValue())}");
         }
 
         if (!string.IsNullOrWhiteSpace(q))

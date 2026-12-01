@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.HttpOverrides;
 using NickSpaghetti.ServiceDefaults;
+using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.Endpoints;
 using NickSpaghetti.Web.Extensions;
 
@@ -19,7 +20,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 builder.Services.AddAntiforgery(options =>
 {
-    options.HeaderName = "RequestVerificationToken";
+    options.HeaderName = HttpHeaderNames.RequestVerificationToken;
     options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 });
 builder.Services.AddDataAccess(builder.Configuration);

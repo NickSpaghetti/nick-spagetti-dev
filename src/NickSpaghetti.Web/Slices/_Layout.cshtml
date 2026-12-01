@@ -28,10 +28,10 @@
     <div class="container nav-bar">
       <a class="brand" href="/">~/NickSpaghetti</a>
       <nav class="nav-links" aria-label="Main navigation">
-        <a href="/projects" aria-current="@(Model.ActiveNav == "projects" ? "page" : null)">projects</a>
-        <a href="/devlogs" aria-current="@(Model.ActiveNav == "devlogs" ? "page" : null)">devlogs</a>
-        <a href="/projects?category=beastcoast" aria-current="@(Model.ActiveNav == "beastcoast" ? "page" : null)">beastcoast</a>
-        <a href="/about" aria-current="@(Model.ActiveNav == "about" ? "page" : null)">about</a>
+        <a href="/projects" aria-current="@(Model.ActiveNav == NavSection.Projects ? "page" : null)">projects</a>
+        <a href="/devlogs" aria-current="@(Model.ActiveNav == NavSection.Devlogs ? "page" : null)">devlogs</a>
+        <a href="/projects?category=@ProjectCategory.BeastCoast.ToSlug()" aria-current="@(Model.ActiveNav == NavSection.BeastCoast ? "page" : null)">beastcoast</a>
+        <a href="/about" aria-current="@(Model.ActiveNav == NavSection.About ? "page" : null)">about</a>
         <button type="button" class="theme-btn" data-theme-toggle aria-label="Toggle color theme">[theme]</button>
       </nav>
     </div>

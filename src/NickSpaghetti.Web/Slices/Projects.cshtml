@@ -13,14 +13,14 @@
          hx-get="/projects"
          hx-target="#project-grid"
          hx-push-url="true">all</a>
-      <a class="chip @(Model.ActiveCategory == "beastcoast" ? "is-active" : "")"
-         href="/projects?category=beastcoast"
-         hx-get="/projects?category=beastcoast"
+      <a class="chip @(Model.ActiveCategory == ProjectCategory.BeastCoast.ToSlug() ? "is-active" : "")"
+         href="/projects?category=@ProjectCategory.BeastCoast.ToSlug()"
+         hx-get="/projects?category=@ProjectCategory.BeastCoast.ToSlug()"
          hx-target="#project-grid"
          hx-push-url="true">beastcoast</a>
-      <a class="chip @(Model.ActiveCategory == "repo" ? "is-active" : "")"
-         href="/projects?category=repo"
-         hx-get="/projects?category=repo"
+      <a class="chip @(Model.ActiveCategory == ProjectCategory.Repo.ToSlug() ? "is-active" : "")"
+         href="/projects?category=@ProjectCategory.Repo.ToSlug()"
+         hx-get="/projects?category=@ProjectCategory.Repo.ToSlug()"
          hx-target="#project-grid"
          hx-push-url="true">repos</a>
     </div>
@@ -35,6 +35,6 @@
     public LayoutViewModel LayoutModel => new(
         "Projects — Nick Spaghetti",
         "Repository projects and BeastCoast game development showcase.",
-        Model.ActiveCategory == "beastcoast" ? "beastcoast" : "projects",
+        Model.ActiveCategory == ProjectCategory.BeastCoast.ToSlug() ? NavSection.BeastCoast : NavSection.Projects,
         LoadHtmx: true);
 }

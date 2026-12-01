@@ -1,40 +1,23 @@
+using NickSpaghetti.Web.Extensions;
+using NickSpaghetti.Web.Models.Enums;
+
 namespace NickSpaghetti.Web.Services;
 
 public static class PostCategories
 {
     public static readonly (string Slug, string Label)[] All =
     [
-        ("devlog", "devlog"),
-        ("blog", "blog"),
-        ("homelab", "homelab"),
-        ("electronics", "electronics"),
-        ("game-development", "game development"),
-        ("iot", "IoT"),
+        (PostCategory.Devlog.ToSlug(), PostCategory.Devlog.ToLabel()),
+        (PostCategory.Blog.ToSlug(), PostCategory.Blog.ToLabel()),
+        (PostCategory.Homelab.ToSlug(), PostCategory.Homelab.ToLabel()),
+        (PostCategory.Electronics.ToSlug(), PostCategory.Electronics.ToLabel()),
+        (PostCategory.GameDevelopment.ToSlug(), PostCategory.GameDevelopment.ToLabel()),
+        (PostCategory.Iot.ToSlug(), PostCategory.Iot.ToLabel()),
     ];
 
-    public static bool IsValid(ReadOnlySpan<char> category)
-    {
-        foreach ((string slug, _) in All)
-        {
-            if (category.Equals(slug, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
+    public static bool IsValid(ReadOnlySpan<char> category) =>
+        EnumExtensions.TryParsePostCategory(category, out _);
 
-        return false;
-    }
-
-    public static string Label(string slug)
-    {
-        foreach ((string s, string label) in All)
-        {
-            if (string.Equals(s, slug, StringComparison.Ordinal))
-            {
-                return label;
-            }
-        }
-
-        return slug;
-    }
+    public static string Label(string slug) =>
+        EnumExtensions.TryParsePostCategory(slug, out PostCategory cat) ? cat.ToLabel() : slug;
 }

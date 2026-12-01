@@ -1,5 +1,7 @@
 using NickSpaghetti.Web.Dtos;
+using NickSpaghetti.Web.Extensions;
 using NickSpaghetti.Web.Models;
+using NickSpaghetti.Web.Models.Enums;
 using NickSpaghetti.Web.Models.Exceptions;
 using NickSpaghetti.Web.Models.Results;
 using NickSpaghetti.Web.ViewModels;
@@ -21,22 +23,19 @@ public sealed class AdminOrchestrationService(
         CancellationToken cancellationToken = default)
     {
         int currentPage = Math.Max(1, page ?? 1);
-        string activeStatus = status?.Trim().ToLowerInvariant() switch
-        {
-            "draft" => "draft",
-            "published" => "published",
-            _ => "all",
-        };
+        PostStatusFilter activeStatus = EnumExtensions.TryParsePostStatusFilter(status, out PostStatusFilter parsedStatus)
+            ? parsedStatus
+            : PostStatusFilter.All;
 
         (long allCount, long draftCount, long publishedCount) = await postService.GetAdminStatusCountsAsync(q, cancellationToken).ConfigureAwait(false);
         long selectedTotal = activeStatus switch
         {
-            "draft" => draftCount,
-            "published" => publishedCount,
+            PostStatusFilter.Draft => draftCount,
+            PostStatusFilter.Published => publishedCount,
             _ => allCount,
         };
 
-        PagedPostListResult postResult = await postService.GetAdminPagedAsync(q, activeStatus, currentPage, AdminPageSize, selectedTotal, cancellationToken).ConfigureAwait(false);
+        PagedPostListResult postResult = await postService.GetAdminPagedAsync(q, activeStatus.ToQueryValue(), currentPage, AdminPageSize, selectedTotal, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<Post> items = postResult switch
         {
             PagedPosts p => p.Items,
