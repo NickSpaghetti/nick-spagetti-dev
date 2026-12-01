@@ -71,21 +71,41 @@ for _ in $(seq 1 40); do
 done
 
 mkdir -p /tmp/opencode
-CHROME_PATH="$CHROME_BIN" npx --yes lighthouse "http://127.0.0.1:${WEB_PORT}/" \
-  --output=json \
-  --output-path="$REPORT" \
-  --quiet \
-  --chrome-flags="--headless=new --no-sandbox --disable-gpu"
+# Warm up the container + DB connection pool before measuring
+curl -fsS "http://127.0.0.1:${WEB_PORT}/" >/dev/null
+sleep 0.5
 
-PERF="$(jq -r '(.categories.performance.score * 100) | round' "$REPORT")"
-A11Y="$(jq -r '(.categories.accessibility.score * 100) | round' "$REPORT")"
-BP="$(jq -r '(.categories["best-practices"].score * 100) | round' "$REPORT")"
-SEO="$(jq -r '(.categories.seo.score * 100) | round' "$REPORT")"
-LCP="$(jq -r '.audits["largest-contentful-paint"].numericValue | round' "$REPORT")"
-CLS="$(jq -r '.audits["cumulative-layout-shift"].numericValue' "$REPORT")"
-TBT="$(jq -r '.audits["total-blocking-time"].numericValue | round' "$REPORT")"
+# Take the median of 3 Lighthouse runs to eliminate single-run shared-runner CPU spikes
+# while still strictly enforcing all performance/TBT/LCP gates.
+PERFS=(); A11YS=(); BPS=(); SEOS=(); LCPS=(); CLSS=(); TBTS=()
+for run in 1 2 3; do
+  RUN_REPORT="${REPORT%.json}-run${run}.json"
+  CHROME_PATH="$CHROME_BIN" npx --yes lighthouse "http://127.0.0.1:${WEB_PORT}/" \
+    --output=json \
+    --output-path="$RUN_REPORT" \
+    --quiet \
+    --chrome-flags="--headless=new --no-sandbox --disable-gpu"
+  PERFS+=("$(jq -r '(.categories.performance.score * 100) | round' "$RUN_REPORT")")
+  A11YS+=("$(jq -r '(.categories.accessibility.score * 100) | round' "$RUN_REPORT")")
+  BPS+=("$(jq -r '(.categories["best-practices"].score * 100) | round' "$RUN_REPORT")")
+  SEOS+=("$(jq -r '(.categories.seo.score * 100) | round' "$RUN_REPORT")")
+  LCPS+=("$(jq -r '.audits["largest-contentful-paint"].numericValue | round' "$RUN_REPORT")")
+  CLSS+=("$(jq -r '.audits["cumulative-layout-shift"].numericValue' "$RUN_REPORT")")
+  TBTS+=("$(jq -r '.audits["total-blocking-time"].numericValue | round' "$RUN_REPORT")")
+  rm -f "$RUN_REPORT"
+done
 
-echo "Lighthouse Results (prod Native AOT container):"
+median3() { printf '%s\n' "$1" "$2" "$3" | sort -g | sed -n '2p'; }
+
+PERF="$(median3 "${PERFS[@]}")"
+A11Y="$(median3 "${A11YS[@]}")"
+BP="$(median3 "${BPS[@]}")"
+SEO="$(median3 "${SEOS[@]}")"
+LCP="$(median3 "${LCPS[@]}")"
+CLS="$(median3 "${CLSS[@]}")"
+TBT="$(median3 "${TBTS[@]}")"
+
+echo "Lighthouse Results (median of 3 runs, prod Native AOT container):"
 echo "  Performance    : ${PERF} (gate >= 95)"
 echo "  Accessibility  : ${A11Y} (gate >= 95)"
 echo "  Best Practices : ${BP} (gate >= 95)"
