@@ -24,7 +24,7 @@ define build_image_by_spec
 endef
 
 .DEFAULT_GOAL := build
-.PHONY: help build build-dev build-stage remove which-image start run shell test test-integration test-perf bench-worst-case test-contracts test-lighthouse test-e2e openapi-generate push release migrate-add migrate-script
+.PHONY: help build build-dev build-stage remove which-image start run shell test test-integration test-perf bench-worst-case test-contracts test-lighthouse test-e2e openapi-generate push release migrate-add migrate-script check-migrations
 
 help:				## Show help menu
 	@grep -E '^[a-zA-Z_\%-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
@@ -95,3 +95,6 @@ migrate-add:			## Add an EF Core migration (NAME=InitialCreate)
 
 migrate-script:			## Generate combined & per-version SQL migration scripts for sqld and Turso
 	@./scripts/generate-migrations.sh
+
+check-migrations:		## Verify EF model sync, append-only order, and clean SQLite apply
+	@./scripts/check-migrations.sh

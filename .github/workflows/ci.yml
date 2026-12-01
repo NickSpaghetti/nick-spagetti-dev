@@ -16,9 +16,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
       - name: Build solution (warnings as errors)
         run: mise exec -- dotnet build NickSpaghetti.slnx
+      - name: Verify EF Core migrations (sync, append-only order, SQLite apply)
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: make check-migrations
       - name: Run unit & allocation tests
         run: make test
 
