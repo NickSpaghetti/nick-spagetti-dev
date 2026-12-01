@@ -1,15 +1,22 @@
 @inherits RazorSlice<string>
 @implements IUsesLayout<_Layout, LayoutViewModel>
 
-<section class="section">
-  <h1>404 Not Found</h1>
+<section class="section not-found-section">
+  <h1>404 &mdash; This is not the pasta you are looking for.</h1>
   <p class="post-summary">@Model</p>
-  <p><a href="/">&larr; back home</a></p>
+  <div class="not-found-media">
+    <img src="/img/not-found.png"
+         alt="This is not the pasta you are looking for"
+         width="1280"
+         height="720"
+         class="not-found-splash" />
+  </div>
+  <p class="back-link"><a href="/">&larr; back home</a></p>
 </section>
 
 @functions {
     public LayoutViewModel LayoutModel => new(
-        "404 Not Found — Nick Spaghetti",
-        "The requested page was not found.",
+        "404 — This is not the pasta you are looking for",
+        "This is not the pasta you are looking for.",
         NavSection.None);
 }

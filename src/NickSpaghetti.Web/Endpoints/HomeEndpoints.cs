@@ -201,6 +201,18 @@ internal static class HomeEndpoints
                 _ => Results.Problem("Failed to load projects.", statusCode: StatusCodes.Status500InternalServerError),
             };
         }).Produces<IReadOnlyList<ProjectDto>>(StatusCodes.Status200OK);
+
+        app.MapFallback((HttpRequest request) =>
+        {
+            string path = request.Path.Value ?? "/";
+            if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/openapi/", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.NotFound();
+            }
+
+            return Results.RazorSlice<NotFound, string>($"No page found at '{path}'.", statusCode: StatusCodes.Status404NotFound);
+        }).ExcludeFromDescription();
     }
 
     private static IResult RenderProjects(HttpRequest request, string? category, PagedProjects paged)

@@ -916,6 +916,20 @@ main {
   padding: 2rem 0;
 }
 
+.not-found-media {
+  margin: 1.5rem 0;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.not-found-splash {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--rule);
