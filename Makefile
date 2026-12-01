@@ -96,5 +96,5 @@ migrate-add:			## Add an EF Core migration (NAME=InitialCreate)
 migrate-script:			## Generate combined & per-version SQL migration scripts for sqld and Turso
 	@./scripts/generate-migrations.sh
 
-check-migrations:		## Verify EF model sync, append-only order, and clean SQLite apply
-	@./scripts/check-migrations.sh
+check-migrations:		## Verify EF model sync, append-only order, and clean SQLite apply (.NET 11 file-based C#)
+	@mise exec -- dotnet run scripts/check-migrations.cs
