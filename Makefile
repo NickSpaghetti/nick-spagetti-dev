@@ -93,5 +93,5 @@ migrate-add:			## Add an EF Core migration (NAME=InitialCreate)
 	@test -n "$(NAME)" || (echo "Usage: make migrate-add NAME=<MigrationName>" && exit 1)
 	@mise exec -- dotnet ef migrations add $(NAME) --project src/NickSpaghetti.Migrations
 
-migrate-script:			## Generate SQL migration script for sqld and Turso (optional: FROM=<mig> TO=<mig>)
-	@mise exec -- dotnet ef migrations script $(FROM) $(TO) --project src/NickSpaghetti.Migrations -o src/NickSpaghetti.Migrations/sql/migrations.sql
+migrate-script:			## Generate combined & per-version SQL migration scripts for sqld and Turso
+	@./scripts/generate-migrations.sh
