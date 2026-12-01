@@ -116,7 +116,7 @@ public sealed class S3MediaStorageDataAccess(
     private void SignRequest(HttpRequestMessage request, ReadOnlySpan<byte> payload, DateTimeOffset utcNow)
     {
         Uri uri = request.RequestUri!;
-        string region = string.IsNullOrWhiteSpace(_options.Region) ? "auto" : _options.Region.Trim();
+        string region = _options.Region!.Trim();
         const string service = "s3";
 
         string amzDate = utcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);

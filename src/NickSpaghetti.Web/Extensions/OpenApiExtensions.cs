@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
 using NickSpaghetti.Web.Models.Enums;
 using NickSpaghetti.Web.Services;
 
@@ -5,6 +7,19 @@ namespace NickSpaghetti.Web.Extensions;
 
 internal static class OpenApiExtensions
 {
+#if GENERATE_OPENAPI
+    private const string CategoryParameter = "category";
+    private const string PageParameter = "page";
+    private const string PageSizeParameter = "pageSize";
+    private const string PostsPathSegment = "posts";
+    private const string ProjectsPathSegment = "projects";
+    private const string Int32Format = "int32";
+    private const string OpenApiYamlRoute = "/openapi/{documentName}.yaml";
+    private const int MinPage = 1;
+    private const int MaxPageSize = 50;
+    private const int MaxPage = 10_000;
+#endif
+
     public static bool IsOpenApiGenerationBuild =>
 #if GENERATE_OPENAPI
         true;
@@ -19,40 +34,28 @@ internal static class OpenApiExtensions
         {
             options.AddOperationTransformer((operation, context, _) =>
             {
-                if (operation.Parameters is not null)
+                if (operation.Parameters is null)
                 {
-                    foreach (Microsoft.OpenApi.IOpenApiParameter param in operation.Parameters)
-                    {
-                        if (param is not Microsoft.OpenApi.OpenApiParameter concrete || concrete.Schema is not Microsoft.OpenApi.OpenApiSchema schema)
-                        {
-                            continue;
-                        }
+                    return Task.CompletedTask;
+                }
 
-                        if (param.Name == "category")
-                        {
-                            string? path = context.Description.RelativePath;
-                            if (path is not null && path.Contains("posts", StringComparison.Ordinal))
-                            {
-                                schema.Enum = [.. PostCategories.All.Select(static c => (System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(c.Slug)!)];
-                            }
-                            else if (path is not null && path.Contains("projects", StringComparison.Ordinal))
-                            {
-                                schema.Enum =
-                                [
-                                    System.Text.Json.Nodes.JsonValue.Create(ProjectCategory.Repo.ToSlug())!,
-                                    System.Text.Json.Nodes.JsonValue.Create(ProjectCategory.BeastCoast.ToSlug())!,
-                                ];
-                            }
-                        }
-                        else if (param.Name is "page" or "pageSize")
-                        {
-                            schema.AnyOf = null;
-                            schema.Pattern = null;
-                            schema.Type = Microsoft.OpenApi.JsonSchemaType.Integer;
-                            schema.Format = "int32";
-                            schema.Minimum = "1";
-                            schema.Maximum = param.Name == "pageSize" ? "50" : "10000";
-                        }
+                string? path = context.Description.RelativePath;
+                foreach (Microsoft.OpenApi.IOpenApiParameter param in operation.Parameters)
+                {
+                    if (param is not Microsoft.OpenApi.OpenApiParameter concrete
+                        || concrete.Schema is not Microsoft.OpenApi.OpenApiSchema schema)
+                    {
+                        continue;
+                    }
+
+                    if (string.Equals(param.Name, CategoryParameter, StringComparison.Ordinal))
+                    {
+                        ApplyCategoryEnumSchema(schema, path);
+                    }
+                    else if (string.Equals(param.Name, PageParameter, StringComparison.Ordinal)
+                        || string.Equals(param.Name, PageSizeParameter, StringComparison.Ordinal))
+                    {
+                        ApplyPaginationSchema(schema, isPageSize: string.Equals(param.Name, PageSizeParameter, StringComparison.Ordinal));
                     }
                 }
 
@@ -66,7 +69,7 @@ internal static class OpenApiExtensions
     public static WebApplication MapBuildTimeOpenApi(this WebApplication app)
     {
 #if GENERATE_OPENAPI
-        app.MapOpenApi("/openapi/{documentName}.yaml");
+        app.MapOpenApi(OpenApiYamlRoute);
 #endif
         return app;
     }
@@ -79,4 +82,33 @@ internal static class OpenApiExtensions
             await initializer.InitializeAsync().ConfigureAwait(false);
         }
     }
+
+#if GENERATE_OPENAPI
+    private static void ApplyCategoryEnumSchema(Microsoft.OpenApi.OpenApiSchema schema, string? path)
+    {
+        if (path is null)
+        {
+            return;
+        }
+
+        if (path.Contains(PostsPathSegment, StringComparison.Ordinal))
+        {
+            schema.Enum = [.. PostCategoryExtensions.GetValues().Select(static c => (JsonNode)JsonValue.Create(c.ToSlug())!)];
+        }
+        else if (path.Contains(ProjectsPathSegment, StringComparison.Ordinal))
+        {
+            schema.Enum = [.. ProjectCategoryExtensions.GetValues().Select(static c => (JsonNode)JsonValue.Create(c.ToSlug())!)];
+        }
+    }
+
+    private static void ApplyPaginationSchema(Microsoft.OpenApi.OpenApiSchema schema, bool isPageSize)
+    {
+        schema.AnyOf = null;
+        schema.Pattern = null;
+        schema.Type = Microsoft.OpenApi.JsonSchemaType.Integer;
+        schema.Format = Int32Format;
+        schema.Minimum = MinPage.ToString(CultureInfo.InvariantCulture);
+        schema.Maximum = (isPageSize ? MaxPageSize : MaxPage).ToString(CultureInfo.InvariantCulture);
+    }
+#endif
 }

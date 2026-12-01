@@ -29,7 +29,7 @@ public static class DataAccessServiceCollectionExtensions
             options.AccessKeyId = configuration[ConfigurationKeys.R2AccessKeyId];
             options.SecretAccessKey = configuration[ConfigurationKeys.R2SecretAccessKey];
             options.PublicBaseUrl = configuration[ConfigurationKeys.R2PublicBaseUrl];
-            options.Region = configuration[ConfigurationKeys.R2Region] ?? "auto";
+            options.Region = configuration[ConfigurationKeys.R2Region];
         });
 
         services.AddSingleton<IDbConnectionFactory, LibSqlConnectionFactory>();
