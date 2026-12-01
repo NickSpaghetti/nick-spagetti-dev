@@ -24,7 +24,7 @@ define build_image_by_spec
 endef
 
 .DEFAULT_GOAL := build
-.PHONY: help build build-dev build-stage remove which-image start run shell test test-integration test-perf bench-worst-case test-contracts test-lighthouse test-e2e openapi-generate push release migrate-add migrate-script check-migrations
+.PHONY: help build build-dev build-stage remove which-image start run shell test test-integration test-perf bench-worst-case test-contracts test-lighthouse test-e2e openapi-generate push release-image release migrate-add migrate-script check-migrations
 
 help:				## Show help menu
 	@grep -E '^[a-zA-Z_\%-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
@@ -82,12 +82,24 @@ push:				## Push image to artifact registry
 	@docker tag ${IMAGE_FULL_NAME}:local ${IMAGE_FULL_NAME}:${IMAGE_VERSION}
 	@docker push ${IMAGE_FULL_NAME}:${IMAGE_VERSION}
 
-release:			## Release CI-verified image to registry
+release-image:			## Release CI-verified image to registry
 	@docker pull ${IMAGE_FULL_NAME}:${IMAGE_VERSION}
 	@docker tag ${IMAGE_FULL_NAME}:${IMAGE_VERSION} ${IMAGE_FULL_NAME}:${RELEASE_TAG}
 	@docker push ${IMAGE_FULL_NAME}:${RELEASE_TAG}
 	@docker tag ${IMAGE_FULL_NAME}:${IMAGE_VERSION} ${IMAGE_FULL_NAME}:latest
 	@docker push ${IMAGE_FULL_NAME}:latest
+
+release:			## Cut and push a GPG-signed release tag (VERSION=v0.3.0)
+	@test -n "$(VERSION)" || (echo "Usage: make release VERSION=vX.Y.Z" >&2 && exit 1)
+	@echo "$(VERSION)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$$' || (echo "ERROR: VERSION '$(VERSION)' must match vX.Y.Z" >&2 && exit 1)
+	@test "$$(git rev-parse --abbrev-ref HEAD)" = "main" || (echo "ERROR: must be on 'main' branch to cut a release." >&2 && exit 1)
+	@test -z "$$(git status --porcelain)" || (echo "ERROR: working tree is not clean." >&2 && exit 1)
+	@git fetch origin main --tags >/dev/null
+	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" || (echo "ERROR: local 'main' is not synced with 'origin/main'." >&2 && exit 1)
+	@! git rev-parse -q --verify "refs/tags/$(VERSION)" >/dev/null || (echo "ERROR: tag '$(VERSION)' already exists." >&2 && exit 1)
+	@git tag -s "$(VERSION)" -m "$(VERSION)"
+	@git push origin "$(VERSION)"
+	@echo "Signed tag $(VERSION) pushed — release.yml workflow triggered."
 
 migrate-add:			## Add an EF Core migration (NAME=InitialCreate)
 	@test -n "$(NAME)" || (echo "Usage: make migrate-add NAME=<MigrationName>" && exit 1)
