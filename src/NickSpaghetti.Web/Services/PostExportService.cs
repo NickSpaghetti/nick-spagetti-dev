@@ -9,11 +9,6 @@ using NickSpaghetti.Web.Models.Results;
 
 namespace NickSpaghetti.Web.Services;
 
-public interface IPostExportService
-{
-    ValueTask<ExportResult> ExportPostsZipAsync(CancellationToken cancellationToken = default);
-}
-
 public sealed partial class PostExportService(
     IPostDataAccess postDataAccess,
     ITagDataAccess tagDataAccess,

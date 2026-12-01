@@ -4,9 +4,6 @@ using NickSpaghetti.Web.Models;
 
 namespace NickSpaghetti.Web.Dtos;
 
-[JsonSerializable(typeof(string[]))]
-internal sealed partial class TechTagsJsonContext : JsonSerializerContext;
-
 public sealed record ProjectDto(
     string Id,
     string Slug,

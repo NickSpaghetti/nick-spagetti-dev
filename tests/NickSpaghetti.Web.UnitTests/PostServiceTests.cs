@@ -74,60 +74,34 @@ public sealed class PostServiceTests
         public int CallCount { get; private set; }
         public bool ThrowOnCall { get; init; }
 
-        public ValueTask<IReadOnlyList<Post>> SelectAllAsync(CancellationToken cancellationToken = default)
+        public ValueTask<IReadOnlyList<Post>> SelectAllAsync(CancellationToken cancellationToken = default) => Empty();
+        public ValueTask<IReadOnlyList<Post>> SelectAdminAllPagedAsync(int limit, int offset, CancellationToken cancellationToken = default) => Empty();
+        public ValueTask<IReadOnlyList<Post>> SelectAdminByStatusPagedAsync(int isPublished, int limit, int offset, CancellationToken cancellationToken = default) => Empty();
+        public ValueTask<IReadOnlyList<Post>> SearchAdminAllPagedAsync(string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => Empty();
+        public ValueTask<IReadOnlyList<Post>> SearchAdminByStatusPagedAsync(int isPublished, string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => Empty();
+        public ValueTask<AdminPostCounts> SelectAdminStatusCountsAsync(CancellationToken cancellationToken = default) { CallCount++; return ValueTask.FromResult(new AdminPostCounts()); }
+        public ValueTask<AdminPostCounts> SearchAdminStatusCountsAsync(string likePattern, CancellationToken cancellationToken = default) { CallCount++; return ValueTask.FromResult(new AdminPostCounts()); }
+        public ValueTask<long> CountAdminAllAsync(CancellationToken cancellationToken = default) { CallCount++; return ValueTask.FromResult(0L); }
+        public ValueTask<long> CountAdminByStatusAsync(int isPublished, CancellationToken cancellationToken = default) { CallCount++; return ValueTask.FromResult(0L); }
+        public ValueTask<long> CountSearchAdminAllAsync(string likePattern, CancellationToken cancellationToken = default) { CallCount++; return ValueTask.FromResult(0L); }
+        public ValueTask<long> CountSearchAdminByStatusAsync(int isPublished, string likePattern, CancellationToken cancellationToken = default) { CallCount++; return ValueTask.FromResult(0L); }
+        public ValueTask<IReadOnlyList<Post>> SelectPublishedPagedAsync(int limit, int offset, CancellationToken cancellationToken = default) => Empty();
+        public ValueTask<IReadOnlyList<Post>> SelectPublishedByCategoryPagedAsync(string category, int limit, int offset, CancellationToken cancellationToken = default) => Empty();
+        public ValueTask<IReadOnlyList<Post>> SelectPublishedByTagPagedAsync(string tagSlug, int limit, int offset, CancellationToken cancellationToken = default) => Empty();
+        public ValueTask<IReadOnlyList<Post>> SearchPublishedPagedAsync(string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => Empty();
+        public ValueTask<IReadOnlyList<Post>> SearchPublishedByCategoryPagedAsync(string category, string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => Empty();
+        public ValueTask<IReadOnlyList<Post>> SelectPublishedAsync(CancellationToken cancellationToken = default) => EmptyOrThrow();
+        public ValueTask<IReadOnlyList<Post>> SelectPublishedByCategoryAsync(string category, CancellationToken cancellationToken = default) => EmptyOrThrow();
+        public ValueTask<IReadOnlyList<Post>> SearchPublishedAsync(string likePattern, CancellationToken cancellationToken = default) => EmptyOrThrow();
+        public ValueTask<IReadOnlyList<Post>> SearchPublishedByCategoryAsync(string category, string likePattern, CancellationToken cancellationToken = default) => EmptyOrThrow();
+
+        private ValueTask<IReadOnlyList<Post>> Empty()
         {
             CallCount++;
             return ValueTask.FromResult<IReadOnlyList<Post>>([]);
         }
 
-        public ValueTask<IReadOnlyList<Post>> SelectAdminPagedAsync(string? likePattern, int? isPublished, int limit, int offset, CancellationToken cancellationToken = default)
-        {
-            CallCount++;
-            return ValueTask.FromResult<IReadOnlyList<Post>>([]);
-        }
-
-        public ValueTask<AdminPostCounts> SelectAdminStatusCountsAsync(string? likePattern, CancellationToken cancellationToken = default)
-        {
-            CallCount++;
-            return ValueTask.FromResult(new AdminPostCounts());
-        }
-
-        public ValueTask<long> CountAdminAsync(string? likePattern, int? isPublished, CancellationToken cancellationToken = default)
-        {
-            CallCount++;
-            return ValueTask.FromResult(0L);
-        }
-
-        public ValueTask<IReadOnlyList<Post>> SelectPublishedPagedAsync(string? category, int limit, int offset, CancellationToken cancellationToken = default)
-        {
-            CallCount++;
-            return ValueTask.FromResult<IReadOnlyList<Post>>([]);
-        }
-
-        public ValueTask<IReadOnlyList<Post>> SelectPublishedByTagPagedAsync(string tagSlug, int limit, int offset, CancellationToken cancellationToken = default)
-        {
-            CallCount++;
-            return ValueTask.FromResult<IReadOnlyList<Post>>([]);
-        }
-
-        public ValueTask<IReadOnlyList<Post>> SearchPublishedPagedAsync(string? category, string likePattern, int limit, int offset, CancellationToken cancellationToken = default)
-        {
-            CallCount++;
-            return ValueTask.FromResult<IReadOnlyList<Post>>([]);
-        }
-
-        public ValueTask<IReadOnlyList<Post>> SelectPublishedAsync(string? category, CancellationToken cancellationToken = default)
-        {
-            CallCount++;
-            if (ThrowOnCall)
-            {
-                throw new InvalidOperationException("DB unreachable");
-            }
-
-            return ValueTask.FromResult<IReadOnlyList<Post>>([]);
-        }
-
-        public ValueTask<IReadOnlyList<Post>> SearchPublishedAsync(string? category, string likePattern, CancellationToken cancellationToken = default)
+        private ValueTask<IReadOnlyList<Post>> EmptyOrThrow()
         {
             CallCount++;
             if (ThrowOnCall)

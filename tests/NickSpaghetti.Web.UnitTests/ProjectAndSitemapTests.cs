@@ -87,11 +87,17 @@ public sealed class ProjectAndSitemapTests
         public ValueTask<IReadOnlyList<Project>> SelectAllAsync(CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<IReadOnlyList<Project>>(_projects.Where(p => p.IsDeleted == 0).ToList());
 
-        public ValueTask<IReadOnlyList<Project>> SelectPublishedAsync(string? category, CancellationToken cancellationToken = default) =>
+        public ValueTask<IReadOnlyList<Project>> SelectPublishedAsync(CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<IReadOnlyList<Project>>(_projects.Where(p => p.IsDeleted == 0 && p.IsPublished == 1).ToList());
 
-        public ValueTask<IReadOnlyList<Project>> SelectPublishedPagedAsync(string? category, int limit, int offset, CancellationToken cancellationToken = default) =>
+        public ValueTask<IReadOnlyList<Project>> SelectPublishedByCategoryAsync(string category, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<Project>>(_projects.Where(p => p.IsDeleted == 0 && p.IsPublished == 1 && p.Category == category).ToList());
+
+        public ValueTask<IReadOnlyList<Project>> SelectPublishedPagedAsync(int limit, int offset, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<IReadOnlyList<Project>>(_projects.Where(p => p.IsDeleted == 0 && p.IsPublished == 1).Skip(offset).Take(limit).ToList());
+
+        public ValueTask<IReadOnlyList<Project>> SelectPublishedByCategoryPagedAsync(string category, int limit, int offset, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<Project>>(_projects.Where(p => p.IsDeleted == 0 && p.IsPublished == 1 && p.Category == category).Skip(offset).Take(limit).ToList());
 
         public ValueTask<Project?> SelectBySlugAsync(string slug, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(_projects.FirstOrDefault(p => p.IsDeleted == 0 && p.Slug == slug));

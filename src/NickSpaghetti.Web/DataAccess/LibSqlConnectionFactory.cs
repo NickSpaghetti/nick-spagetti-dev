@@ -10,11 +10,6 @@ using System.Text.Json.Serialization;
 
 namespace NickSpaghetti.Web.DataAccess;
 
-public interface IDbConnectionFactory
-{
-    ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default);
-}
-
 public sealed class LibSqlConnectionFactory : IDbConnectionFactory
 {
     private readonly IHttpClientFactory _httpClientFactory;

@@ -9,20 +9,6 @@ using NickSpaghetti.Web.Models.Results;
 
 namespace NickSpaghetti.Web.Services;
 
-public sealed record AdminAuthOptions(
-    string? TeamDomain,
-    string? Audience,
-    string? AllowedEmail,
-    string? ApiToken,
-    string? StaticJwksJson,
-    bool AllowDevBypass);
-
-public interface IAdminAuthService
-{
-    AuthResult VerifyApiBearerToken(ReadOnlySpan<char> authorizationHeader);
-    ValueTask<AuthResult> VerifyCloudflareAccessAsync(string? jwtAssertion, CancellationToken cancellationToken = default);
-}
-
 public sealed partial class AdminAuthService(
     ICloudflareJwksDataAccess jwksDataAccess,
     AdminAuthOptions options,

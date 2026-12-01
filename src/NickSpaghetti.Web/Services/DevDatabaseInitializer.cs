@@ -46,7 +46,7 @@ public sealed partial class DevDatabaseInitializer(
             LogMigrationsApplied(logger, migrationsPath);
         }
 
-        IReadOnlyList<Post> existingPosts = await postDataAccess.SelectPublishedAsync(null, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<Post> existingPosts = await postDataAccess.SelectPublishedAsync(cancellationToken).ConfigureAwait(false);
         if (existingPosts.Count == 0)
         {
             string now = timeProvider.GetUtcNow().ToString("O");
@@ -68,7 +68,7 @@ public sealed partial class DevDatabaseInitializer(
             LogSeededDevData(logger, "posts");
         }
 
-        IReadOnlyList<Project> existingProjects = await projectDataAccess.SelectPublishedAsync(null, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<Project> existingProjects = await projectDataAccess.SelectPublishedAsync(cancellationToken).ConfigureAwait(false);
         if (existingProjects.Count == 0)
         {
             string now = timeProvider.GetUtcNow().ToString("O");
