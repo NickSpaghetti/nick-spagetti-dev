@@ -65,10 +65,13 @@ jobs:
             Container image: `ghcr.io/nickspaghetti/nick-spagetti-dev:${{ env.RELEASE_TAG }}` (`linux/amd64`, Native AOT chiseled)
 
       - name: Trigger Infrastructure-live deploy (optional)
-        if: ${{ secrets.INFRA_DISPATCH_TOKEN != '' }}
         env:
           GH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
         run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "INFRA_DISPATCH_TOKEN not set; skipping Infrastructure-live dispatch."
+            exit 0
+          fi
           curl -fsSL -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${GH_TOKEN}" \
