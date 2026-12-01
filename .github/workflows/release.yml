@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  verify:
+    name: Verify Release Gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - name: Unit & allocation tests
+        run: make test
+      - name: Native AOT perf & DB contract gates
+        run: make test-perf
+      - name: Specmatic API contract tests
+        run: make test-contracts
+
+  publish:
+    name: Publish Native AOT Image & GitHub Release
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+      IMAGE_VERSION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build linux/amd64 Native AOT prod image for Azure Container Apps
+        run: make build DOCKER_PLATFORM=linux/amd64
+
+      - name: Push immutable SHA tag
+        run: make push IMAGE_VERSION=${{ env.IMAGE_VERSION }}
+
+      - name: Publish release & latest tags
+        run: make release IMAGE_VERSION=${{ env.IMAGE_VERSION }} RELEASE_TAG=${{ env.RELEASE_TAG }}
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          body: |
+            Container image: `ghcr.io/nickspaghetti/nick-spagetti-dev:${{ env.RELEASE_TAG }}` (`linux/amd64`, Native AOT chiseled)
+
+      - name: Trigger Infrastructure-live deploy (optional)
+        if: ${{ secrets.INFRA_DISPATCH_TOKEN != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_DISPATCH_TOKEN }}
+        run: |
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/NickSpaghetti/Infrastructure-live/dispatches" \
+            -d "{\"event_type\":\"deploy-nick-spagetti-dev\",\"client_payload\":{\"image_tag\":\"${RELEASE_TAG}\"}}"
