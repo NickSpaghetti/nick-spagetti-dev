@@ -81,8 +81,10 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
         await postForm.Locator("input[name='slug']").FillAsync("e2e-draft-post");
         await postForm.Locator("input[name='title']").FillAsync("E2E Draft Post");
         await postForm.Locator("input[name='summary']").FillAsync("Created via Playwright E2E.");
-        await postForm.Locator("button[type='submit']", new LocatorLocatorOptions { HasTextString = "create post" }).ClickAsync();
-        await page.WaitForURLAsync("**/admin");
+        await page.RunAndWaitForResponseAsync(
+            async () => await postForm.Locator("button[type='submit']", new LocatorLocatorOptions { HasTextString = "create post" }).ClickAsync(),
+            r => r.Url.EndsWith("/admin/posts", StringComparison.Ordinal) && r.Request.Method == "POST");
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
 
         // Draft must be 404 publicly
         IResponse? draftPublic = await page.GotoAsync($"{fixture.BaseUrl}/posts/e2e-draft-post");
