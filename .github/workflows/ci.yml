@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-unit-tests:
+    name: Build & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - name: Build solution (warnings as errors)
+        run: mise exec -- dotnet build NickSpaghetti.slnx
+      - name: Run unit & allocation tests
+        run: make test
+
+  integration-tests:
+    name: Aspire Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - name: Run Aspire container integration tests
+        run: make test-integration
+
+  perf-and-db-gates:
+    name: Native AOT Perf & DB Contract Gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - name: Run Native AOT container perf, DB contract, and EXPLAIN gates
+        run: make test-perf
+
+  contract-tests:
+    name: Specmatic API Contract Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - name: Check OpenAPI backward compatibility on PRs
+        if: github.event_name == 'pull_request'
+        run: |
+          if git show "origin/${{ github.base_ref }}:contracts/openapi.json" > /tmp/base-openapi.json 2>/dev/null; then
+            docker run --rm \
+              -v "/tmp/base-openapi.json:/base/openapi.json:ro" \
+              -v "$(pwd)/contracts/openapi.json:/head/openapi.json:ro" \
+              specmatic/specmatic:2.56.1 backward-compatibility-check /base/openapi.json /head/openapi.json
+          fi
+      - name: Run Specmatic contract tests against prod container
+        run: make test-contracts
+
+  lighthouse-gate:
+    name: Lighthouse Frontend Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Run Lighthouse CLI gate against prod container
+        run: make test-lighthouse
+
+  e2e-and-regression:
+    name: Playwright E2E & Regression Suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - name: Run Playwright E2E user flows & live DOM regression crawler
+        run: make test-e2e

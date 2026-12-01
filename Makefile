@@ -1,0 +1,97 @@
+PROJECT_NAME ?= nick-spagetti-dev
+IMAGE_OWNER ?= nickspaghetti
+REGISTRY_URL = ghcr.io/${IMAGE_OWNER}
+IMAGE_NAME ?= ${PROJECT_NAME}
+RELEASE_TAG ?= v0
+IMAGE_VERSION ?= local
+IMAGE_FULL_NAME = ${REGISTRY_URL}/${IMAGE_NAME}
+DOCKERFILE ?= src/NickSpaghetti.Web/Dockerfile
+HOST_ARCH := $(shell uname -m)
+DEFAULT_PLATFORM := $(if $(filter aarch64 arm64,$(HOST_ARCH)),linux/arm64,linux/amd64)
+DOCKER_PLATFORM ?= ${DEFAULT_PLATFORM}
+
+# Build docker image by spec
+# Parameters:
+#	$1 - Docker build target (prod, dev, build)
+#	$2 - Docker image tag (local, local-dev, release tag)
+define build_image_by_spec
+	@DOCKER_BUILDKIT=1 docker build \
+		--platform ${DOCKER_PLATFORM} \
+		-f ${DOCKERFILE} \
+		--target $1 \
+		-t $2 \
+		.
+endef
+
+.DEFAULT_GOAL := build
+.PHONY: help build build-dev build-stage remove which-image start run shell test test-integration test-perf bench-worst-case test-contracts test-lighthouse test-e2e openapi-generate push release migrate-add migrate-script
+
+help:				## Show help menu
+	@grep -E '^[a-zA-Z_\%-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
+
+build:				## Build production (Native AOT chiseled) Docker image
+	@$(call build_image_by_spec,prod,${IMAGE_FULL_NAME}:local)
+
+build-dev:			## Build development Docker image
+	@$(call build_image_by_spec,dev,${IMAGE_FULL_NAME}:local-dev)
+
+build-stage:			## Build the AOT build-stage Docker image
+	@$(call build_image_by_spec,build,${IMAGE_FULL_NAME}:local-build)
+
+remove:				## Remove previously built local Docker images
+	-@docker rmi ${IMAGE_FULL_NAME}:local
+	-@docker rmi ${IMAGE_FULL_NAME}:local-dev
+
+which-image:			## Image identifier helper
+	@echo ${IMAGE_FULL_NAME}:${IMAGE_VERSION}
+
+start:				## Start local dev environment via Aspire (containers)
+	@mise exec -- dotnet run --project src/NickSpaghetti.AppHost
+
+run:				## Run the production container locally on port 8080
+	@docker run --rm -p 8080:8080 ${IMAGE_FULL_NAME}:local
+
+shell:				## Shell into the dev container (prod is distroless/chiseled)
+	@docker run -it --rm --entrypoint /bin/bash ${IMAGE_FULL_NAME}:local-dev
+
+test:				## Run unit tests
+	@mise exec -- dotnet test --project tests/NickSpaghetti.Web.UnitTests
+
+test-integration:		## Run Aspire container integration tests
+	@mise exec -- dotnet test --project tests/NickSpaghetti.Web.IntegrationTests
+
+test-perf: build		## Run Native AOT container performance, DB contract, and EXPLAIN gates
+	@PERF_IMAGE=${IMAGE_FULL_NAME}:local mise exec -- dotnet test --project tests/NickSpaghetti.PerfGates
+
+bench-worst-case: build		## Run 180-post (~5.8 MB Markdown) worst-case stress benchmark (VmHWM + cgroup cpu.stat)
+	@PERF_IMAGE=${IMAGE_FULL_NAME}:local ./scripts/bench-worst-case.sh
+
+test-contracts: build		## Run Specmatic API contract tests against prod container
+	@PERF_IMAGE=${IMAGE_FULL_NAME}:local ./scripts/contract-tests.sh
+
+openapi-generate:		## Generate contracts/openapi.yaml from C# endpoints (Debug-only, never in prod)
+	@mise exec -- dotnet build src/NickSpaghetti.Web/NickSpaghetti.Web.csproj -p:GenerateOpenApiSpec=true
+
+test-lighthouse: build		## Run Lighthouse CLI frontend gates against prod container
+	@PERF_IMAGE=${IMAGE_FULL_NAME}:local ./scripts/lighthouse-gate.sh
+
+test-e2e: build			## Run Playwright E2E user flows and regression suite against prod container
+	@PERF_IMAGE=${IMAGE_FULL_NAME}:local mise exec -- dotnet test --project tests/NickSpaghetti.Web.E2ETests
+
+push:				## Push image to artifact registry
+	@docker tag ${IMAGE_FULL_NAME}:local ${IMAGE_FULL_NAME}:${IMAGE_VERSION}
+	@docker push ${IMAGE_FULL_NAME}:${IMAGE_VERSION}
+
+release:			## Release CI-verified image to registry
+	@docker pull ${IMAGE_FULL_NAME}:${IMAGE_VERSION}
+	@docker tag ${IMAGE_FULL_NAME}:${IMAGE_VERSION} ${IMAGE_FULL_NAME}:${RELEASE_TAG}
+	@docker push ${IMAGE_FULL_NAME}:${RELEASE_TAG}
+	@docker tag ${IMAGE_FULL_NAME}:${IMAGE_VERSION} ${IMAGE_FULL_NAME}:latest
+	@docker push ${IMAGE_FULL_NAME}:latest
+
+migrate-add:			## Add an EF Core migration (NAME=InitialCreate)
+	@test -n "$(NAME)" || (echo "Usage: make migrate-add NAME=<MigrationName>" && exit 1)
+	@mise exec -- dotnet ef migrations add $(NAME) --project src/NickSpaghetti.Migrations
+
+migrate-script:			## Generate SQL migration script for sqld and Turso (optional: FROM=<mig> TO=<mig>)
+	@mise exec -- dotnet ef migrations script $(FROM) $(TO) --project src/NickSpaghetti.Migrations -o src/NickSpaghetti.Migrations/sql/migrations.sql

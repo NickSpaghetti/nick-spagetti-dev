@@ -1,0 +1,54 @@
+@inherits RazorLayoutSlice<LayoutViewModel>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>@Model.Title</title>
+  <meta name="description" content="@Model.Description" />
+  <meta property="og:title" content="@Model.Title" />
+  <meta property="og:description" content="@Model.Description" />
+  <meta property="og:type" content="@Model.OgType" />
+  <meta name="twitter:card" content="@(string.IsNullOrWhiteSpace(Model.OgImageUrl) ? "summary" : "summary_large_image")" />
+  @if (!string.IsNullOrWhiteSpace(Model.OgImageUrl))
+  {
+    <meta property="og:image" content="@Model.OgImageUrl" />
+  }
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="alternate" type="application/rss+xml" title="Nick Spaghetti RSS" href="/rss.xml" />
+  <link rel="stylesheet" href="/css/site.css" />
+  <script src="/js/theme.js"></script>
+  @if (Model.LoadHtmx)
+  {
+    <script src="/js/htmx.min.js" defer></script>
+  }
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand" href="/">~/NickSpaghetti</a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/projects" aria-current="@(Model.ActiveNav == "projects" ? "page" : null)">projects</a>
+        <a href="/devlogs" aria-current="@(Model.ActiveNav == "devlogs" ? "page" : null)">devlogs</a>
+        <a href="/projects?category=beastcoast" aria-current="@(Model.ActiveNav == "beastcoast" ? "page" : null)">beastcoast</a>
+        <a href="/about" aria-current="@(Model.ActiveNav == "about" ? "page" : null)">about</a>
+        <button type="button" class="theme-btn" data-theme-toggle aria-label="Toggle color theme">[theme]</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    @await RenderBodyAsync()
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Nick Spaghetti</span>
+      <div class="footer-links">
+        <a href="https://github.com/NickSpaghetti" rel="noopener noreferrer">github</a>
+        <a href="/rss.xml">rss</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

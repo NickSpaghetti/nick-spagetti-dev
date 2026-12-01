@@ -1,0 +1,58 @@
+@inherits RazorSlice<DevlogsViewModel>
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+<section class="section">
+  <div class="section-header">
+    <h1>Devlogs &amp; Blog</h1>
+  </div>
+
+  <div class="filter-bar">
+    <div class="chip-group" role="navigation" aria-label="Post categories">
+      <a class="chip @(Model.ActiveCategory is null && Model.ActiveTag is null ? "is-active" : "")"
+         href="/devlogs"
+         hx-get="/devlogs"
+         hx-target="#post-list"
+         hx-push-url="true">all</a>
+      @foreach ((string slug, string label) in PostCategories.All)
+      {
+        <a class="chip @(Model.ActiveCategory == slug ? "is-active" : "")"
+           href="/devlogs?category=@slug"
+           hx-get="/devlogs?category=@slug"
+           hx-target="#post-list"
+           hx-push-url="true">@label</a>
+      }
+      @if (!string.IsNullOrWhiteSpace(Model.ActiveTag))
+      {
+        <a class="chip is-active"
+           href="/devlogs"
+           hx-get="/devlogs"
+           hx-target="#post-list"
+           hx-push-url="true"
+           title="Clear tag filter">#@Model.ActiveTag &times;</a>
+      }
+    </div>
+
+    <input class="search-input"
+           type="search"
+           name="q"
+           value="@Model.SearchQuery"
+           placeholder="search posts..."
+           aria-label="Search devlogs and blog posts"
+           hx-get="/devlogs@(Model.ActiveCategory is not null ? $"?category={Model.ActiveCategory}" : "")"
+           hx-trigger="input changed delay:250ms, search"
+           hx-target="#post-list"
+           hx-push-url="true" />
+  </div>
+
+  <div id="post-list">
+    @(await RenderPartialAsync<_PostList, PostGridViewModel>(Model.Grid))
+  </div>
+</section>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        "Devlogs & Blog — Nick Spaghetti",
+        "Game development devlogs from BeastCoast and systems engineering notes.",
+        "devlogs",
+        LoadHtmx: true);
+}

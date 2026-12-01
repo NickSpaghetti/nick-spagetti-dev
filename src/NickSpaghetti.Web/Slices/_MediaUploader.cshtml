@@ -1,0 +1,21 @@
+@inherits RazorSlice
+
+<div class="media-uploader" data-media-uploader>
+  <div class="media-uploader-controls">
+    <input type="text"
+           class="search-input"
+           data-media-alt
+           placeholder="image alt text (optional)"
+           maxlength="120"
+           aria-label="Image alt text" />
+    <label class="chip media-file-label">
+      upload image
+      <input type="file"
+             data-media-file
+             accept="image/png,image/jpeg,image/webp,image/gif"
+             hidden />
+    </label>
+    <span class="post-date" data-media-status aria-live="polite">PNG, JPEG, WebP, GIF &middot; max 10 MiB</span>
+  </div>
+  <div class="media-results" data-media-results></div>
+</div>

@@ -1,19 +1,39 @@
-# Go build artifacts
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-*.test
-*.out
-/bin/
-/dist/
-vendor/
+# Local planning & spec docs
+docs/
+.userflows/
+
+# .NET build artifacts
+artifacts/
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+publish/
+
+# OpenTofu / Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl.bak
+crash.log
+override.tf
+override.tf.json
 
 # Env / secrets
 .env
 .env.*
+!.env.example
 .dev.vars
+appsettings.*.local.json
 
 # Turso / SQLite local artifacts
 *.db
@@ -23,13 +43,7 @@ vendor/
 *.db-wal
 *.db-journal
 
-# Cloudflare / Wrangler tooling
-.wrangler/
-
-# Node tooling (if added alongside Wrangler CLI or HTMX tooling)
-node_modules/
-
-# JetBrains / GoLand
+# JetBrains Rider
 .idea/
 *.iml
 *.ipr

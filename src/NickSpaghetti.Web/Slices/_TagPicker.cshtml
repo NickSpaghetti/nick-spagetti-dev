@@ -1,0 +1,16 @@
+@inherits RazorSlice<TagPickerViewModel>
+<div class="tag-picker"
+     data-tag-picker
+     data-pattern="@TagService.TagSinglePattern"
+     data-existing="@string.Join(",", Model.ExistingTags.Select(static t => t.Name))">
+  <input type="hidden" name="tags" value="@Model.InitialCsv" data-tag-hidden />
+  <div class="tag-chips" data-tag-chips aria-label="Selected tags"></div>
+  <input class="search-input form-full"
+         type="text"
+         autocomplete="off"
+         placeholder="Add tags (type to autocomplete, Enter or comma to add)..."
+         aria-label="Add or search tags"
+         data-tag-input />
+  <div class="tag-suggestions" data-tag-suggestions role="listbox" hidden></div>
+  <div class="tag-error" data-tag-error role="alert" hidden></div>
+</div>

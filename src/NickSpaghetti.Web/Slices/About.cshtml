@@ -1,0 +1,34 @@
+@inherits RazorSlice
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+<article class="article">
+  <header class="article-header">
+    <h1>About</h1>
+  </header>
+
+  <div class="prose">
+    <p>
+      I am Nick Spaghetti, a software engineer focused on backend systems, infrastructure,
+      and developer tooling. Outside of day-to-day engineering, I build games with BeastCoast.
+    </p>
+    <p>
+      This site is a running log of repository projects, technical write-ups, and game
+      development progress.
+    </p>
+
+    <h2>Links</h2>
+    <ul>
+      <li><a href="https://github.com/NickSpaghetti" rel="noopener noreferrer">GitHub</a></li>
+      <li><a href="/projects">Projects</a></li>
+      <li><a href="/devlogs">Devlogs &amp; Blog</a></li>
+      <li><a href="/rss.xml">RSS Feed</a></li>
+    </ul>
+  </div>
+</article>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        "About — Nick Spaghetti",
+        "About Nick Spaghetti, engineering background, and BeastCoast game development.",
+        "about");
+}
