@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.Dtos;
 using NickSpaghetti.Web.Models;
@@ -35,7 +36,15 @@ internal static class HomeEndpoints
         app.MapGet("/", async (HttpResponse response, ISiteOrchestrationService siteService, CancellationToken ct) =>
         {
             HomeViewModel model = await siteService.GetHomeViewModelAsync(ct).ConfigureAwait(false);
-            ApplyPublicCacheHeaders(response);
+            if (model.IsDegraded)
+            {
+                response.Headers.CacheControl = "private, no-store";
+            }
+            else
+            {
+                ApplyPublicCacheHeaders(response);
+            }
+
             return Results.RazorSlice<Home, HomeViewModel>(model);
         }).ExcludeFromDescription();
 
@@ -124,12 +133,12 @@ internal static class HomeEndpoints
             };
         }).ExcludeFromDescription();
 
-        app.MapGet("/rss.xml", async (HttpRequest request, HttpResponse response, IPostService postService, CancellationToken ct) =>
+        app.MapGet("/rss.xml", async (HttpRequest request, HttpResponse response, IOptions<SiteOptions> siteOptions, IPostService postService, CancellationToken ct) =>
         {
             PagedPostListResult result = await postService.GetPublishedPagedAsync(null, null, page: 1, pageSize: 25, cancellationToken: ct).ConfigureAwait(false);
             if (result.Value is PagedPosts paged)
             {
-                string origin = $"{request.Scheme}://{request.Host}";
+                string origin = siteOptions.Value.CanonicalOrigin ?? $"{request.Scheme}://{request.Host}";
                 ApplyPublicCacheHeaders(response);
                 return Results.Text(RssService.BuildFeed(origin, paged.Items), "application/rss+xml; charset=utf-8");
             }
@@ -141,9 +150,9 @@ internal static class HomeEndpoints
             };
         }).ExcludeFromDescription();
 
-        app.MapGet("/sitemap.xml", async (HttpRequest request, HttpResponse response, ISiteOrchestrationService siteService, CancellationToken ct) =>
+        app.MapGet("/sitemap.xml", async (HttpRequest request, HttpResponse response, IOptions<SiteOptions> siteOptions, ISiteOrchestrationService siteService, CancellationToken ct) =>
         {
-            string origin = $"{request.Scheme}://{request.Host}";
+            string origin = siteOptions.Value.CanonicalOrigin ?? $"{request.Scheme}://{request.Host}";
             SitemapXmlResult result = await siteService.BuildSitemapXmlAsync(origin, ct).ConfigureAwait(false);
             if (result.Value is string xml)
             {
@@ -201,18 +210,6 @@ internal static class HomeEndpoints
                 _ => Results.Problem("Failed to load projects.", statusCode: StatusCodes.Status500InternalServerError),
             };
         }).Produces<IReadOnlyList<ProjectDto>>(StatusCodes.Status200OK);
-
-        app.MapFallback((HttpRequest request) =>
-        {
-            string path = request.Path.Value ?? "/";
-            if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
-                || path.StartsWith("/openapi/", StringComparison.OrdinalIgnoreCase))
-            {
-                return Results.NotFound();
-            }
-
-            return Results.RazorSlice<NotFound, string>($"No page found at '{path}'.", statusCode: StatusCodes.Status404NotFound);
-        }).ExcludeFromDescription();
     }
 
     private static IResult RenderProjects(HttpRequest request, string? category, PagedProjects paged)

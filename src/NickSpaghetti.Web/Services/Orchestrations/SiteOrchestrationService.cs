@@ -11,10 +11,19 @@ public sealed class SiteOrchestrationService(
     IProjectService projectService,
     ITagService tagService) : ISiteOrchestrationService
 {
+    private const int SitemapPageSize = 50;
+    private const int MaxSitemapPages = 20;
+
     public async ValueTask<HomeViewModel> GetHomeViewModelAsync(CancellationToken cancellationToken = default)
     {
-        PagedProjectListResult projectResult = await projectService.GetPublishedPagedAsync(null, page: 1, pageSize: 3, cancellationToken).ConfigureAwait(false);
-        PagedPostListResult postResult = await postService.GetPublishedPagedAsync(null, null, page: 1, pageSize: 6, cancellationToken: cancellationToken).ConfigureAwait(false);
+        Task<PagedProjectListResult> projectTask = projectService.GetPublishedPagedAsync(null, page: 1, pageSize: 3, cancellationToken).AsTask();
+        Task<PagedPostListResult> postTask = postService.GetPublishedPagedAsync(null, null, page: 1, pageSize: 6, cancellationToken: cancellationToken).AsTask();
+        await Task.WhenAll(projectTask, postTask).ConfigureAwait(false);
+
+        PagedProjectListResult projectResult = await projectTask.ConfigureAwait(false);
+        PagedPostListResult postResult = await postTask.ConfigureAwait(false);
+
+        bool isDegraded = projectResult.Value is not PagedProjects || postResult.Value is not PagedPosts;
 
         IReadOnlyList<ProjectCardViewModel> projects = projectResult switch
         {
@@ -32,7 +41,8 @@ public sealed class SiteOrchestrationService(
 
         return new HomeViewModel(
             new ProjectGridViewModel(projects, null, Page: 1, HasMore: false, ShowEmptySlots: true),
-            new PostGridViewModel(posts, null, null, Page: 1, HasMore: false, ShowEmptySlots: true));
+            new PostGridViewModel(posts, null, null, Page: 1, HasMore: false, ShowEmptySlots: true),
+            IsDegraded: isDegraded);
     }
 
     public async ValueTask<ProjectDetailResult> GetPublishedProjectDetailAsync(string slug, CancellationToken cancellationToken = default)
@@ -93,22 +103,42 @@ public sealed class SiteOrchestrationService(
 
     public async ValueTask<SitemapXmlResult> BuildSitemapXmlAsync(string origin, CancellationToken cancellationToken = default)
     {
-        PagedPostListResult postsResult = await postService.GetPublishedPagedAsync(null, null, page: 1, pageSize: 50, cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (postsResult.Value is not PagedPosts pagedPosts)
+        List<Post> allPosts = [];
+        for (int page = 1; page <= MaxSitemapPages; page++)
         {
-            return postsResult.Value is PostDependencyException postDep
-                ? postDep
-                : new PostDependencyException(new InvalidOperationException("Failed to load posts for sitemap."));
+            PagedPostListResult postsResult = await postService.GetPublishedPagedAsync(null, null, page, SitemapPageSize, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (postsResult.Value is not PagedPosts pagedPosts)
+            {
+                return postsResult.Value is PostDependencyException postDep
+                    ? postDep
+                    : new PostDependencyException(new InvalidOperationException("Failed to load posts for sitemap."));
+            }
+
+            allPosts.AddRange(pagedPosts.Items);
+            if (!pagedPosts.HasMore)
+            {
+                break;
+            }
         }
 
-        PagedProjectListResult projectsResult = await projectService.GetPublishedPagedAsync(null, page: 1, pageSize: 50, cancellationToken).ConfigureAwait(false);
-        if (projectsResult.Value is not PagedProjects pagedProjects)
+        List<Project> allProjects = [];
+        for (int page = 1; page <= MaxSitemapPages; page++)
         {
-            return projectsResult.Value is ProjectDependencyException projDep
-                ? projDep
-                : new ProjectDependencyException(new InvalidOperationException("Failed to load projects for sitemap."));
+            PagedProjectListResult projectsResult = await projectService.GetPublishedPagedAsync(null, page, SitemapPageSize, cancellationToken).ConfigureAwait(false);
+            if (projectsResult.Value is not PagedProjects pagedProjects)
+            {
+                return projectsResult.Value is ProjectDependencyException projDep
+                    ? projDep
+                    : new ProjectDependencyException(new InvalidOperationException("Failed to load projects for sitemap."));
+            }
+
+            allProjects.AddRange(pagedProjects.Items);
+            if (!pagedProjects.HasMore)
+            {
+                break;
+            }
         }
 
-        return SitemapService.BuildSitemap(origin, pagedPosts.Items, pagedProjects.Items);
+        return SitemapService.BuildSitemap(origin, allPosts, allProjects);
     }
 }

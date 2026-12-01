@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Dtos;
 using NickSpaghetti.Web.Models;
+using NickSpaghetti.Web.Models.Exceptions;
 using NickSpaghetti.Web.Models.Results;
 
 namespace NickSpaghetti.Web.Services;
@@ -175,6 +176,12 @@ public sealed partial class PostService(
         TryCatch(async () =>
         {
             ValidatePostRequest(request, out string slug, out string category);
+            Post? duplicate = await dataAccess.SelectBySlugAsync(slug, cancellationToken).ConfigureAwait(false);
+            if (duplicate is not null)
+            {
+                throw new AlreadyExistsPostException(slug);
+            }
+
             string now = timeProvider.GetUtcNow().ToString("O");
             Post post = new()
             {

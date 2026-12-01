@@ -1,5 +1,8 @@
+using NetEscapades.EnumGenerators;
+
 namespace NickSpaghetti.Web.Models.Enums;
 
+[EnumExtensions]
 public enum NavSection
 {
     None = 0,

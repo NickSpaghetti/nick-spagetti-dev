@@ -138,7 +138,12 @@ public sealed partial class ProjectService(
                 IsPublished = request.IsPublished ? 1 : 0,
             };
 
-            await dataAccess.UpdateAsync(updated, cancellationToken).ConfigureAwait(false);
+            int affected = await dataAccess.UpdateAsync(updated, cancellationToken).ConfigureAwait(false);
+            if (affected == 0)
+            {
+                throw new NotFoundProjectException(id);
+            }
+
             return updated;
         }, id);
 

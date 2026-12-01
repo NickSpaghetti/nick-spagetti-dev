@@ -20,4 +20,5 @@ public static class ConfigurationKeys
     public const string AdminDevBypass = "ADMIN_DEV_BYPASS";
 
     public const string MigrationsSqlPath = "MIGRATIONS_SQL_PATH";
+    public const string SiteUrl = "SITE_URL";
 }

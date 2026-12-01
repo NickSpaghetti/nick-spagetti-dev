@@ -3,6 +3,7 @@ using NickSpaghetti.ServiceDefaults;
 using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.Endpoints;
 using NickSpaghetti.Web.Extensions;
+using NickSpaghetti.Web.Slices;
 
 WebApplicationBuilder builder = WebApplication.CreateSlimBuilder(args);
 
@@ -32,6 +33,28 @@ await app.InitializeDevDatabaseIfNeededAsync().ConfigureAwait(false);
 
 app.UseForwardedHeaders();
 app.UseSecurityHeaders();
+app.UseStatusCodePages(async statusCodeContext =>
+{
+    HttpContext httpContext = statusCodeContext.HttpContext;
+    if (httpContext.Response.StatusCode != StatusCodes.Status404NotFound
+        || httpContext.Response.HasStarted
+        || (!HttpMethods.IsGet(httpContext.Request.Method) && !HttpMethods.IsHead(httpContext.Request.Method)))
+    {
+        return;
+    }
+
+    PathString path = httpContext.Request.Path;
+    if (path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase))
+    {
+        return;
+    }
+
+    IResult notFoundResult = Results.RazorSlice<NotFound, string>(
+        $"No page found at '{path.Value ?? "/"}'.",
+        statusCode: StatusCodes.Status404NotFound);
+    await notFoundResult.ExecuteAsync(httpContext).ConfigureAwait(false);
+});
 app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = static ctx =>

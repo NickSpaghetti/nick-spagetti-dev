@@ -12,6 +12,17 @@ public static class ApplicationServiceCollectionExtensions
         IHostEnvironment environment)
     {
         services.AddSingleton(TimeProvider.System);
+        services.AddOptions<SiteOptions>().Configure(options =>
+        {
+            string? configured = configuration[ConfigurationKeys.SiteUrl];
+            if (!string.IsNullOrWhiteSpace(configured)
+                && Uri.TryCreate(configured.Trim(), UriKind.Absolute, out Uri? uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                options.CanonicalOrigin = uri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+            }
+        });
+
         services.AddOptions<AdminAuthOptions>().Configure(options =>
         {
             options.TeamDomain = configuration[ConfigurationKeys.CfAccessTeamDomain];

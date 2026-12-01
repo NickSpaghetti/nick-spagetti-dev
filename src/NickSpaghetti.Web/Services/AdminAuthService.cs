@@ -16,16 +16,22 @@ public sealed partial class AdminAuthService(
     TimeProvider timeProvider,
     ILogger<AdminAuthService> logger) : IAdminAuthService, IDisposable
 {
+    private static readonly TimeSpan ForcedRefreshCooldown = TimeSpan.FromSeconds(30);
+
     private readonly AdminAuthOptions _options = authOptions.Value;
+    private readonly byte[]? _expectedApiTokenHash = string.IsNullOrWhiteSpace(authOptions.Value.ApiToken)
+        ? null
+        : SHA256.HashData(Encoding.UTF8.GetBytes(authOptions.Value.ApiToken));
     private readonly SemaphoreSlim _jwksLock = new(1, 1);
     private Dictionary<string, RSAParameters>? _cachedKeys;
     private DateTimeOffset _cacheExpiresAt = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastForcedRefreshAt = DateTimeOffset.MinValue;
 
     public void Dispose() => _jwksLock.Dispose();
 
     public AuthResult VerifyApiBearerToken(ReadOnlySpan<char> authorizationHeader)
     {
-        if (string.IsNullOrWhiteSpace(_options.ApiToken))
+        if (_expectedApiTokenHash is null)
         {
             return new UnauthorizedError("Admin API token is not configured.");
         }
@@ -43,9 +49,8 @@ public sealed partial class AdminAuthService(
         }
 
         byte[] candidateHash = SHA256.HashData(Encoding.UTF8.GetBytes(candidate.ToString()));
-        byte[] expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(_options.ApiToken));
 
-        return CryptographicOperations.FixedTimeEquals(candidateHash, expectedHash)
+        return CryptographicOperations.FixedTimeEquals(candidateHash, _expectedApiTokenHash)
             ? new AuthResult(new AuthenticatedAdmin("cli", "bearer"))
             : new UnauthorizedError("Invalid API token.");
     }
@@ -147,12 +152,28 @@ public sealed partial class AdminAuthService(
             return _cachedKeys;
         }
 
+        if (forceRefresh && _cachedKeys is not null && now - _lastForcedRefreshAt < ForcedRefreshCooldown)
+        {
+            return _cachedKeys;
+        }
+
         await _jwksLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            now = timeProvider.GetUtcNow();
             if (!forceRefresh && _cachedKeys is not null && now < _cacheExpiresAt)
             {
                 return _cachedKeys;
+            }
+
+            if (forceRefresh && _cachedKeys is not null && now - _lastForcedRefreshAt < ForcedRefreshCooldown)
+            {
+                return _cachedKeys;
+            }
+
+            if (forceRefresh)
+            {
+                _lastForcedRefreshAt = now;
             }
 
             string jwksJson = !string.IsNullOrWhiteSpace(_options.StaticJwksJson)

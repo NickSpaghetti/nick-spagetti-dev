@@ -16,6 +16,7 @@
     <PackageReference Include="Dapper" />
     <PackageReference Include="Dapper.AOT" />
     <PackageReference Include="Markdig" />
+    <PackageReference Include="NetEscapades.EnumGenerators" />
     <PackageReference Include="RazorSlices" />
   </ItemGroup>
 

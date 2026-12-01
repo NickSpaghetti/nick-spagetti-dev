@@ -65,9 +65,14 @@ public sealed class AdminOrchestrationService(
         int? page,
         CancellationToken cancellationToken = default)
     {
-        AdminPostsTableViewModel tableModel = await GetPostsTableAsync(csrfToken, q, status, page, cancellationToken).ConfigureAwait(false);
+        Task<AdminPostsTableViewModel> tableTask = GetPostsTableAsync(csrfToken, q, status, page, cancellationToken).AsTask();
+        Task<ProjectListResult> projectTask = projectService.GetAllAsync(cancellationToken).AsTask();
+        Task<TagListResult> tagTask = tagService.GetAllAsync(cancellationToken).AsTask();
 
-        ProjectListResult projectResult = await projectService.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        await Task.WhenAll(tableTask, projectTask, tagTask).ConfigureAwait(false);
+
+        AdminPostsTableViewModel tableModel = await tableTask.ConfigureAwait(false);
+        ProjectListResult projectResult = await projectTask.ConfigureAwait(false);
         IReadOnlyList<Project> projects = projectResult switch
         {
             IReadOnlyList<Project> rows => rows,
@@ -75,7 +80,7 @@ public sealed class AdminOrchestrationService(
             ProjectDependencyException => [],
         };
 
-        TagListResult tagResult = await tagService.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        TagListResult tagResult = await tagTask.ConfigureAwait(false);
         IReadOnlyList<Tag> tags = tagResult switch
         {
             IReadOnlyList<Tag> rows => rows,

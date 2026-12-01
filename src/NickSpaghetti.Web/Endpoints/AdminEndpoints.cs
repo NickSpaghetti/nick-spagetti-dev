@@ -283,6 +283,7 @@ internal static class AdminEndpoints
             {
                 Post post => Results.Created($"/posts/{post.Slug}", PostDto.FromModel(post)),
                 PostValidationException ex when ex.IsNotFound => Results.NotFound(),
+                PostValidationException ex when ex.IsConflict => Results.Conflict(ex.DetailMessage),
                 PostValidationException ex => Results.BadRequest(ex.DetailMessage),
                 PostDependencyException => Results.Problem("Failed to create post.", statusCode: StatusCodes.Status500InternalServerError),
             };
@@ -295,6 +296,7 @@ internal static class AdminEndpoints
             {
                 Post post => Results.Json(PostDto.FromModel(post), AppJsonContext.Default.PostDto),
                 PostValidationException ex when ex.IsNotFound => Results.NotFound(),
+                PostValidationException ex when ex.IsConflict => Results.Conflict(ex.DetailMessage),
                 PostValidationException ex => Results.BadRequest(ex.DetailMessage),
                 PostDependencyException => Results.Problem("Failed to update post.", statusCode: StatusCodes.Status500InternalServerError),
             };
@@ -421,6 +423,7 @@ internal static class AdminEndpoints
         {
             Post => Results.Redirect("/admin"),
             PostValidationException ex when ex.IsNotFound => Results.NotFound(),
+            PostValidationException ex when ex.IsConflict => Results.Conflict(ex.DetailMessage),
             PostValidationException ex => Results.BadRequest(ex.DetailMessage),
             TagValidationException ex => Results.BadRequest(ex.DetailMessage),
             PostDependencyException => Results.Problem("Post operation failed.", statusCode: StatusCodes.Status500InternalServerError),
