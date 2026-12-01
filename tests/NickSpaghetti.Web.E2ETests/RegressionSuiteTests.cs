@@ -245,8 +245,8 @@ public sealed class RegressionSuiteTests(ProdAppFixture fixture)
             }
         }
 
-        Assert.Empty(consoleErrors);
-        Assert.Empty(pageErrors);
+        Assert.True(consoleErrors.Count == 0, $"Console errors:\n{string.Join('\n', consoleErrors)}");
+        Assert.True(pageErrors.Count == 0, $"Page errors:\n{string.Join('\n', pageErrors)}");
         return foundForSurface;
     }
 
