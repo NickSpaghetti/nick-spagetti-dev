@@ -6,6 +6,7 @@ VERSIONS_DIR="${PROJECT}/sql/versions"
 BASE_REF="${BASE_REF:-}"
 
 echo "[1/4] Checking for pending EF Core model changes..."
+mise exec -- dotnet tool restore >/dev/null
 mise exec -- dotnet ef migrations has-pending-model-changes --no-build --project "$PROJECT"
 
 echo "[2/4] Verifying generated SQL and manifest.txt are in sync..."
