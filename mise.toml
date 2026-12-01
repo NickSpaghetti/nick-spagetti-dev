@@ -1,0 +1,43 @@
+[tools]
+dotnet = "11.0.100"
+turso = "1.0.34"
+
+[tasks.dev]
+description = "Run the full local dev environment via Aspire (containers)"
+run = "dotnet run --project src/NickSpaghetti.AppHost"
+
+[tasks.build]
+description = "Build the .NET solution"
+run = "dotnet build NickSpaghetti.slnx"
+
+[tasks.test]
+description = "Run unit tests"
+run = "dotnet test --project tests/NickSpaghetti.Web.UnitTests"
+
+[tasks."test:integration"]
+description = "Run integration tests (requires Docker)"
+run = "dotnet test --project tests/NickSpaghetti.Web.IntegrationTests"
+
+[tasks."test:perf"]
+description = "Run Native AOT container performance and cost gates"
+run = "dotnet test --project tests/NickSpaghetti.PerfGates"
+
+[tasks."test:all"]
+description = "Run all unit and integration tests"
+run = "dotnet test --solution NickSpaghetti.slnx"
+
+[tasks."docker:dev"]
+description = "Build the dev container stage"
+run = "docker build --target dev -f src/NickSpaghetti.Web/Dockerfile -t nick-spagetti-dev:dev ."
+
+[tasks."docker:prod"]
+description = "Build the Native AOT prod container stage"
+run = "docker build --target prod -f src/NickSpaghetti.Web/Dockerfile -t nick-spagetti-dev:prod ."
+
+[tasks."migrate:add"]
+description = "Add a new EF Core migration (usage: mise run migrate:add <Name>)"
+run = "dotnet ef migrations add {{arg(name='name')}} --project src/NickSpaghetti.Migrations"
+
+[tasks."migrate:script"]
+description = "Generate SQL migration script for sqld and Turso"
+run = "dotnet ef migrations script --project src/NickSpaghetti.Migrations -o src/NickSpaghetti.Migrations/sql/migrations.sql"

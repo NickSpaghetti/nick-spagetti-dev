@@ -1,0 +1,29 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{json,yml,yaml,toml,xml,csproj,props,slnx,tf,tfvars}]
+indent_size = 2
+
+[*.cs]
+# Enforce sealed by default on internal types
+dotnet_diagnostic.CA1852.severity = error
+# Keep file-scoped namespaces
+csharp_style_namespace_declarations = file_scoped:warning
+# Prefer explicit types over var when type is not apparent
+csharp_style_var_for_built_in_types = false:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_elsewhere = false:suggestion
+
+[tests/**/*.cs]
+# Allow underscores in test method names
+dotnet_diagnostic.CA1707.severity = none
+
+[src/NickSpaghetti.Migrations/Migrations/*.cs]
+generated_code = true

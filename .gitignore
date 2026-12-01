@@ -1,5 +1,6 @@
-# Local planning docs
-docs/ImplementationPlan.md
+# Local planning & spec docs
+docs/
+.userflows/
 
 # .NET build artifacts
 artifacts/

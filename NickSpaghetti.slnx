@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NickSpaghetti.AppHost/NickSpaghetti.AppHost.csproj" />
+    <Project Path="src/NickSpaghetti.ServiceDefaults/NickSpaghetti.ServiceDefaults.csproj" />
+    <Project Path="src/NickSpaghetti.Migrations/NickSpaghetti.Migrations.csproj" />
+    <Project Path="src/NickSpaghetti.Web/NickSpaghetti.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NickSpaghetti.Web.UnitTests/NickSpaghetti.Web.UnitTests.csproj" />
+    <Project Path="tests/NickSpaghetti.Web.IntegrationTests/NickSpaghetti.Web.IntegrationTests.csproj" />
+    <Project Path="tests/NickSpaghetti.PerfGates/NickSpaghetti.PerfGates.csproj" />
+    <Project Path="tests/NickSpaghetti.Web.E2ETests/NickSpaghetti.Web.E2ETests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,17 @@
+**/.git
+**/.gitignore
+**/.vs
+**/.vscode
+**/.idea
+**/bin
+**/obj
+artifacts/
+**/publish
+**/TestResults
+docs/
+infra/
+.github/
+*.md
+*.db
+*.sqlite*
+.env*
