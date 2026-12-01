@@ -55,7 +55,7 @@ jobs:
             docker run --rm \
               -v "/tmp/base-openapi.json:/base/openapi.json:ro" \
               -v "$(pwd)/contracts/openapi.json:/head/openapi.json:ro" \
-              specmatic/specmatic:2.56.1 backward-compatibility-check /base/openapi.json /head/openapi.json
+              specmatic/specmatic:2.56.1 compare /base/openapi.json /head/openapi.json
           fi
       - name: Run Specmatic contract tests against prod container
         run: make test-contracts
