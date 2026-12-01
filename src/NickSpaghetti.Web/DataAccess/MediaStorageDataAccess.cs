@@ -3,42 +3,19 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Options;
+using NickSpaghetti.Web.Configuration;
 
 namespace NickSpaghetti.Web.DataAccess;
 
-public sealed record MediaStorageOptions(
-    string? EndpointUrl,
-    string? BucketName,
-    string? AccessKeyId,
-    string? SecretAccessKey,
-    string? PublicBaseUrl,
-    string Region = "auto")
-{
-    public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(EndpointUrl)
-        && !string.IsNullOrWhiteSpace(BucketName)
-        && !string.IsNullOrWhiteSpace(AccessKeyId)
-        && !string.IsNullOrWhiteSpace(SecretAccessKey)
-        && !string.IsNullOrWhiteSpace(PublicBaseUrl);
-}
-
-public interface IMediaStorageDataAccess
-{
-    bool IsConfigured { get; }
-    ValueTask<string> UploadObjectAsync(
-        string objectKey,
-        ReadOnlyMemory<byte> content,
-        string contentType,
-        CancellationToken cancellationToken = default);
-    ValueTask EnsureBucketReadyAsync(CancellationToken cancellationToken = default);
-}
-
 public sealed class S3MediaStorageDataAccess(
     IHttpClientFactory httpClientFactory,
-    MediaStorageOptions options,
+    IOptions<MediaStorageOptions> storageOptions,
     TimeProvider timeProvider) : IMediaStorageDataAccess
 {
-    public bool IsConfigured => options.IsConfigured;
+    private readonly MediaStorageOptions _options = storageOptions.Value;
+
+    public bool IsConfigured => _options.IsConfigured;
 
     public async ValueTask<string> UploadObjectAsync(
         string objectKey,
@@ -46,7 +23,7 @@ public sealed class S3MediaStorageDataAccess(
         string contentType,
         CancellationToken cancellationToken = default)
     {
-        if (!options.IsConfigured)
+        if (!_options.IsConfigured)
         {
             throw new InvalidOperationException("Media storage is not configured.");
         }
@@ -68,23 +45,23 @@ public sealed class S3MediaStorageDataAccess(
 
         SignRequest(request, content.Span, timeProvider.GetUtcNow());
 
-        HttpClient client = httpClientFactory.CreateClient("media-storage");
+        HttpClient client = httpClientFactory.CreateClient(HttpClientNames.MediaStorage);
         using HttpResponseMessage response = await client
             .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
-        return $"{options.PublicBaseUrl!.TrimEnd('/')}/{trimmedKey}";
+        return $"{_options.PublicBaseUrl!.TrimEnd('/')}/{trimmedKey}";
     }
 
     public async ValueTask EnsureBucketReadyAsync(CancellationToken cancellationToken = default)
     {
-        if (!options.IsConfigured)
+        if (!_options.IsConfigured)
         {
             return;
         }
 
-        HttpClient client = httpClientFactory.CreateClient("media-storage");
+        HttpClient client = httpClientFactory.CreateClient(HttpClientNames.MediaStorage);
 
         // 1. Create bucket if it doesn't exist (409 BucketAlreadyOwnedByYou / BucketAlreadyExists is OK)
         Uri bucketUri = BuildBucketUri();
@@ -101,7 +78,7 @@ public sealed class S3MediaStorageDataAccess(
         }
 
         // 2. Apply anonymous public-read bucket policy so local RustFS image previews render directly in browser
-        string bucket = options.BucketName!.Trim();
+        string bucket = _options.BucketName!.Trim();
         string policyJson = $$"""
             {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::{{bucket}}/*"]}]}
             """;
@@ -122,15 +99,15 @@ public sealed class S3MediaStorageDataAccess(
 
     private Uri BuildBucketUri()
     {
-        string endpoint = options.EndpointUrl!.TrimEnd('/');
-        string bucket = Uri.EscapeDataString(options.BucketName!.Trim());
+        string endpoint = _options.EndpointUrl!.TrimEnd('/');
+        string bucket = Uri.EscapeDataString(_options.BucketName!.Trim());
         return new Uri($"{endpoint}/{bucket}");
     }
 
     private Uri BuildObjectUri(string trimmedKey)
     {
-        string endpoint = options.EndpointUrl!.TrimEnd('/');
-        string bucket = Uri.EscapeDataString(options.BucketName!.Trim());
+        string endpoint = _options.EndpointUrl!.TrimEnd('/');
+        string bucket = Uri.EscapeDataString(_options.BucketName!.Trim());
         string[] segments = trimmedKey.Split('/', StringSplitOptions.RemoveEmptyEntries);
         string encodedKey = string.Join('/', segments.Select(Uri.EscapeDataString));
         return new Uri($"{endpoint}/{bucket}/{encodedKey}");
@@ -139,7 +116,7 @@ public sealed class S3MediaStorageDataAccess(
     private void SignRequest(HttpRequestMessage request, ReadOnlySpan<byte> payload, DateTimeOffset utcNow)
     {
         Uri uri = request.RequestUri!;
-        string region = string.IsNullOrWhiteSpace(options.Region) ? "auto" : options.Region.Trim();
+        string region = _options.Region!.Trim();
         const string service = "s3";
 
         string amzDate = utcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
@@ -162,13 +139,13 @@ public sealed class S3MediaStorageDataAccess(
         string credentialScope = $"{dateStamp}/{region}/{service}/aws4_request";
         string stringToSign = $"AWS4-HMAC-SHA256\n{amzDate}\n{credentialScope}\n{canonicalRequestHash}";
 
-        byte[] kDate = ComputeHmacSha256(Encoding.UTF8.GetBytes($"AWS4{options.SecretAccessKey}"), dateStamp);
+        byte[] kDate = ComputeHmacSha256(Encoding.UTF8.GetBytes($"AWS4{_options.SecretAccessKey}"), dateStamp);
         byte[] kRegion = ComputeHmacSha256(kDate, region);
         byte[] kService = ComputeHmacSha256(kRegion, service);
         byte[] kSigning = ComputeHmacSha256(kService, "aws4_request");
         string signature = Convert.ToHexStringLower(ComputeHmacSha256(kSigning, stringToSign));
 
-        string authorization = $"AWS4-HMAC-SHA256 Credential={options.AccessKeyId}/{credentialScope}, SignedHeaders={signedHeaders}, Signature={signature}";
+        string authorization = $"AWS4-HMAC-SHA256 Credential={_options.AccessKeyId}/{credentialScope}, SignedHeaders={signedHeaders}, Signature={signature}";
         request.Headers.TryAddWithoutValidation("Authorization", authorization);
     }
 

@@ -94,6 +94,7 @@ docker run -d --rm \
   --network "$NET" \
   --cpus=0.25 \
   --memory=512m \
+  --memory-swap=512m \
   -e ASPNETCORE_ENVIRONMENT=Production \
   -e "TURSO_DATABASE_URL=http://${SQLD}:8080" \
   -p 127.0.0.1::8080 \
@@ -115,7 +116,16 @@ import concurrent.futures, math, pathlib, sys, time, urllib.request
 port = sys.argv[1]
 pid = int(sys.argv[2])
 base = f"http://127.0.0.1:{port}"
-routes = ["/", "/devlogs", "/projects", "/rss.xml", "/api/posts"]
+routes = [
+    "/",
+    "/devlogs",
+    "/posts/worst-case-post-001",
+    "/devlogs?q=Worst",
+    "/projects",
+    "/rss.xml",
+    "/sitemap.xml",
+    "/api/posts",
+]
 
 def read_vmhwm_mib():
     try:
@@ -145,10 +155,11 @@ def fetch(url):
         status = r.status
     return status, len(data), (time.perf_counter() - t0) * 1000.0
 
-print(f"{'Route':<14} {'Bytes':>8} {'p95 (ms)':>10} {'VmHWM (MiB)':>13} {'Avg vCPU':>10}")
-print("-" * 60)
+print(f"{'Route':<30} {'Bytes':>8} {'p95 (ms)':>10} {'VmHWM (MiB)':>13} {'Avg vCPU':>10}")
+print("-" * 76)
 
 max_hwm = 0.0
+max_p95 = 0.0
 for route in routes:
     url = base + route
     # Warmup
@@ -176,10 +187,14 @@ for route in routes:
     vcpu_str = f"{vcpu:.4f}" if not math.isnan(vcpu) else "n/a"
     if hwm is not None:
         max_hwm = max(max_hwm, hwm)
-    print(f"{route:<14} {size:>8} {p95:>10.2f} {hwm_str:>13} {vcpu_str:>10}")
+    max_p95 = max(max_p95, p95)
+    print(f"{route:<30} {size:>8} {p95:>10.2f} {hwm_str:>13} {vcpu_str:>10}")
 
+if max_hwm <= 0.0:
+    print("FAIL: Could not read /proc/<pid>/status VmHWM sample!", file=sys.stderr)
+    sys.exit(1)
 if max_hwm > 128.0:
     print(f"FAIL: Peak VmHWM {max_hwm:.2f} MiB exceeded 128.0 MiB gate!", file=sys.stderr)
     sys.exit(1)
-print(f"\nPASS: Worst-case 180-post (~5.8 MB Markdown) peak VmHWM = {max_hwm:.2f} MiB (<= 128.0 MiB gate).")
+print(f"\nPASS: Worst-case 180-post (~5.8 MB Markdown) peak VmHWM = {max_hwm:.2f} MiB (<= 128.0 MiB gate), worst p95 = {max_p95:.2f} ms.")
 PY

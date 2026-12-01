@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
+    <UserSecretsId>nick-spaghetti-web-dev</UserSecretsId>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <InterceptorsNamespaces>$(InterceptorsNamespaces);Dapper.AOT</InterceptorsNamespaces>
@@ -15,6 +16,7 @@
     <PackageReference Include="Dapper" />
     <PackageReference Include="Dapper.AOT" />
     <PackageReference Include="Markdig" />
+    <PackageReference Include="NetEscapades.EnumGenerators" />
     <PackageReference Include="RazorSlices" />
   </ItemGroup>
 

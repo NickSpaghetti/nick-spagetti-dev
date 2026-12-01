@@ -85,14 +85,25 @@ public sealed class PostExportServiceTests
     private sealed class FakePostDataAccess(IReadOnlyList<Post> posts) : IPostDataAccess
     {
         public ValueTask<IReadOnlyList<Post>> SelectAllAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SelectAdminPagedAsync(string? likePattern, int? isPublished, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<AdminPostCounts> SelectAdminStatusCountsAsync(string? likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult(new AdminPostCounts());
-        public ValueTask<long> CountAdminAsync(string? likePattern, int? isPublished, CancellationToken cancellationToken = default) => ValueTask.FromResult((long)posts.Count);
-        public ValueTask<IReadOnlyList<Post>> SelectPublishedAsync(string? category, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SelectPublishedPagedAsync(string? category, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SelectAdminAllPagedAsync(int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SelectAdminByStatusPagedAsync(int isPublished, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SearchAdminAllPagedAsync(string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SearchAdminByStatusPagedAsync(int isPublished, string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<AdminPostCounts> SelectAdminStatusCountsAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(new AdminPostCounts());
+        public ValueTask<AdminPostCounts> SearchAdminStatusCountsAsync(string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult(new AdminPostCounts());
+        public ValueTask<long> CountAdminAllAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult((long)posts.Count);
+        public ValueTask<long> CountAdminByStatusAsync(int isPublished, CancellationToken cancellationToken = default) => ValueTask.FromResult((long)posts.Count);
+        public ValueTask<long> CountSearchAdminAllAsync(string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult((long)posts.Count);
+        public ValueTask<long> CountSearchAdminByStatusAsync(int isPublished, string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult((long)posts.Count);
+        public ValueTask<IReadOnlyList<Post>> SelectPublishedAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SelectPublishedByCategoryAsync(string category, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SelectPublishedPagedAsync(int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SelectPublishedByCategoryPagedAsync(string category, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
         public ValueTask<IReadOnlyList<Post>> SelectPublishedByTagPagedAsync(string tagSlug, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SearchPublishedAsync(string? category, string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SearchPublishedPagedAsync(string? category, string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SearchPublishedAsync(string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SearchPublishedByCategoryAsync(string category, string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SearchPublishedPagedAsync(string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
+        public ValueTask<IReadOnlyList<Post>> SearchPublishedByCategoryPagedAsync(string category, string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
         public ValueTask<Post?> SelectBySlugAsync(string slug, CancellationToken cancellationToken = default) => ValueTask.FromResult<Post?>(null);
         public ValueTask<Post?> SelectByIdAsync(string id, CancellationToken cancellationToken = default) => ValueTask.FromResult<Post?>(null);
         public ValueTask<int> InsertAsync(Post post, CancellationToken cancellationToken = default) => ValueTask.FromResult(1);

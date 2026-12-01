@@ -7,13 +7,10 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Options;
+using NickSpaghetti.Web.Configuration;
 
 namespace NickSpaghetti.Web.DataAccess;
-
-public interface IDbConnectionFactory
-{
-    ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default);
-}
 
 public sealed class LibSqlConnectionFactory : IDbConnectionFactory
 {
@@ -21,19 +18,20 @@ public sealed class LibSqlConnectionFactory : IDbConnectionFactory
     private readonly Uri _pipelineUri;
     private readonly string? _authToken;
 
-    public LibSqlConnectionFactory(IHttpClientFactory httpClientFactory, string databaseUrl, string? authToken)
+    public LibSqlConnectionFactory(IHttpClientFactory httpClientFactory, IOptions<DatabaseOptions> options)
     {
+        DatabaseOptions dbOptions = options.Value;
         _httpClientFactory = httpClientFactory;
-        string normalized = databaseUrl
+        string normalized = dbOptions.DatabaseUrl
             .Replace("libsql://", "https://", StringComparison.OrdinalIgnoreCase)
             .TrimEnd('/');
         _pipelineUri = new Uri($"{normalized}/v2/pipeline");
-        _authToken = string.IsNullOrWhiteSpace(authToken) ? null : authToken;
+        _authToken = string.IsNullOrWhiteSpace(dbOptions.AuthToken) ? null : dbOptions.AuthToken;
     }
 
     public ValueTask<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult<DbConnection>(
-            new HranaDbConnection(_httpClientFactory.CreateClient("libsql"), _pipelineUri, _authToken, cancellationToken));
+            new HranaDbConnection(_httpClientFactory.CreateClient(HttpClientNames.LibSql), _pipelineUri, _authToken, cancellationToken));
 }
 
 internal sealed class HranaDbConnection(

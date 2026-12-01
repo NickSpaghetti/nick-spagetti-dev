@@ -21,6 +21,7 @@
     <PackageVersion Include="Dapper" Version="2.1.100" />
     <PackageVersion Include="Dapper.AOT" Version="1.1.0" />
     <PackageVersion Include="Markdig" Version="1.6.0" />
+    <PackageVersion Include="NetEscapades.EnumGenerators" Version="1.0.0-beta21" />
     <PackageVersion Include="RazorSlices" Version="0.12.2" />
 
     <!-- OpenAPI build-time generation only (excluded from Release Native AOT) -->

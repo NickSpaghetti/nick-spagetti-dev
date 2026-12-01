@@ -4,40 +4,34 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Models.Results;
 
 namespace NickSpaghetti.Web.Services;
 
-public sealed record AdminAuthOptions(
-    string? TeamDomain,
-    string? Audience,
-    string? AllowedEmail,
-    string? ApiToken,
-    string? StaticJwksJson,
-    bool AllowDevBypass);
-
-public interface IAdminAuthService
-{
-    AuthResult VerifyApiBearerToken(ReadOnlySpan<char> authorizationHeader);
-    ValueTask<AuthResult> VerifyCloudflareAccessAsync(string? jwtAssertion, CancellationToken cancellationToken = default);
-}
-
 public sealed partial class AdminAuthService(
     ICloudflareJwksDataAccess jwksDataAccess,
-    AdminAuthOptions options,
+    IOptions<AdminAuthOptions> authOptions,
     TimeProvider timeProvider,
     ILogger<AdminAuthService> logger) : IAdminAuthService, IDisposable
 {
+    private static readonly TimeSpan ForcedRefreshCooldown = TimeSpan.FromSeconds(30);
+
+    private readonly AdminAuthOptions _options = authOptions.Value;
+    private readonly byte[]? _expectedApiTokenHash = string.IsNullOrWhiteSpace(authOptions.Value.ApiToken)
+        ? null
+        : SHA256.HashData(Encoding.UTF8.GetBytes(authOptions.Value.ApiToken));
     private readonly SemaphoreSlim _jwksLock = new(1, 1);
     private Dictionary<string, RSAParameters>? _cachedKeys;
     private DateTimeOffset _cacheExpiresAt = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastForcedRefreshAt = DateTimeOffset.MinValue;
 
     public void Dispose() => _jwksLock.Dispose();
 
     public AuthResult VerifyApiBearerToken(ReadOnlySpan<char> authorizationHeader)
     {
-        if (string.IsNullOrWhiteSpace(options.ApiToken))
+        if (_expectedApiTokenHash is null)
         {
             return new UnauthorizedError("Admin API token is not configured.");
         }
@@ -55,9 +49,8 @@ public sealed partial class AdminAuthService(
         }
 
         byte[] candidateHash = SHA256.HashData(Encoding.UTF8.GetBytes(candidate.ToString()));
-        byte[] expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(options.ApiToken));
 
-        return CryptographicOperations.FixedTimeEquals(candidateHash, expectedHash)
+        return CryptographicOperations.FixedTimeEquals(candidateHash, _expectedApiTokenHash)
             ? new AuthResult(new AuthenticatedAdmin("cli", "bearer"))
             : new UnauthorizedError("Invalid API token.");
     }
@@ -66,12 +59,12 @@ public sealed partial class AdminAuthService(
     {
         if (string.IsNullOrWhiteSpace(jwtAssertion))
         {
-            return options.AllowDevBypass
+            return _options.AllowDevBypass
                 ? new AuthResult(new AuthenticatedAdmin("dev-local", "dev-bypass"))
                 : new UnauthorizedError("Missing Cf-Access-Jwt-Assertion header.");
         }
 
-        if (string.IsNullOrWhiteSpace(options.TeamDomain) || string.IsNullOrWhiteSpace(options.Audience))
+        if (string.IsNullOrWhiteSpace(_options.TeamDomain) || string.IsNullOrWhiteSpace(_options.Audience))
         {
             return new UnauthorizedError("Cloudflare Access verification is not configured.");
         }
@@ -111,19 +104,19 @@ public sealed partial class AdminAuthService(
             return new UnauthorizedError("JWT has expired.");
         }
 
-        string expectedIssuer = $"https://{options.TeamDomain.Trim().TrimEnd('/')}";
+        string expectedIssuer = $"https://{_options.TeamDomain.Trim().TrimEnd('/')}";
         if (!string.Equals(payload.Iss?.TrimEnd('/'), expectedIssuer, StringComparison.OrdinalIgnoreCase))
         {
             return new UnauthorizedError("Invalid JWT issuer.");
         }
 
-        if (payload.Aud is null || !payload.Aud.Contains(options.Audience, StringComparer.Ordinal))
+        if (payload.Aud is null || !payload.Aud.Contains(_options.Audience, StringComparer.Ordinal))
         {
             return new UnauthorizedError("Invalid JWT audience.");
         }
 
-        if (!string.IsNullOrWhiteSpace(options.AllowedEmail)
-            && !string.Equals(payload.Email, options.AllowedEmail, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(_options.AllowedEmail)
+            && !string.Equals(payload.Email, _options.AllowedEmail, StringComparison.OrdinalIgnoreCase))
         {
             return new UnauthorizedError("Email is not allowlisted.");
         }
@@ -159,16 +152,32 @@ public sealed partial class AdminAuthService(
             return _cachedKeys;
         }
 
+        if (forceRefresh && now - _lastForcedRefreshAt < ForcedRefreshCooldown)
+        {
+            return _cachedKeys;
+        }
+
         await _jwksLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            now = timeProvider.GetUtcNow();
             if (!forceRefresh && _cachedKeys is not null && now < _cacheExpiresAt)
             {
                 return _cachedKeys;
             }
 
-            string jwksJson = !string.IsNullOrWhiteSpace(options.StaticJwksJson)
-                ? options.StaticJwksJson
+            if (forceRefresh && now - _lastForcedRefreshAt < ForcedRefreshCooldown)
+            {
+                return _cachedKeys;
+            }
+
+            if (forceRefresh)
+            {
+                _lastForcedRefreshAt = now;
+            }
+
+            string jwksJson = !string.IsNullOrWhiteSpace(_options.StaticJwksJson)
+                ? _options.StaticJwksJson
                 : await jwksDataAccess.FetchJwksJsonAsync(new Uri($"{issuerBaseUrl}/cdn-cgi/access/certs"), cancellationToken).ConfigureAwait(false);
 
             JwksDocument? doc = JsonSerializer.Deserialize(jwksJson, AuthJsonContext.Default.JwksDocument);

@@ -9,7 +9,11 @@ WEB="lh-web-${SUFFIX}"
 TMP_DIR="$(mktemp -d)"
 REPORT="${TMP_DIR}/lighthouse-${SUFFIX}.json"
 
+LH_CHROME_PID=""
 cleanup() {
+  if [ -n "$LH_CHROME_PID" ]; then
+    kill "$LH_CHROME_PID" >/dev/null 2>&1 || true
+  fi
   docker rm -f "$WEB" "$SQLD" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   rm -rf "$TMP_DIR"
@@ -75,16 +79,38 @@ done
 curl -fsS "http://127.0.0.1:${WEB_PORT}/" >/dev/null
 sleep 0.5
 
+# Launch one explicit headless Chromium with a known CDP port and --disable-dev-shm-usage
+# to eliminate chrome-launcher's flaky dynamic-port polling on shared CI runners.
+LH_DEBUG_PORT="$((9300 + (RANDOM % 400)))"
+"$CHROME_BIN" \
+  --headless=new \
+  --no-sandbox \
+  --disable-gpu \
+  --disable-dev-shm-usage \
+  --disable-extensions \
+  --remote-debugging-port="$LH_DEBUG_PORT" \
+  --user-data-dir="${TMP_DIR}/lh-chrome" \
+  about:blank >/dev/null 2>&1 &
+LH_CHROME_PID=$!
+
+for _ in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:${LH_DEBUG_PORT}/json/version" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.25
+done
+curl -fsS "http://127.0.0.1:${LH_DEBUG_PORT}/json/version" >/dev/null
+
 # Take the median of 3 Lighthouse runs to eliminate single-run shared-runner CPU spikes
 # while still strictly enforcing all performance/TBT/LCP gates.
 PERFS=(); A11YS=(); BPS=(); SEOS=(); LCPS=(); CLSS=(); TBTS=()
 for run in 1 2 3; do
   RUN_REPORT="${REPORT%.json}-run${run}.json"
-  CHROME_PATH="$CHROME_BIN" npx --yes lighthouse "http://127.0.0.1:${WEB_PORT}/" \
+  npx --yes lighthouse "http://127.0.0.1:${WEB_PORT}/" \
+    --port="$LH_DEBUG_PORT" \
     --output=json \
     --output-path="$RUN_REPORT" \
-    --quiet \
-    --chrome-flags="--headless=new --no-sandbox --disable-gpu"
+    --quiet
   PERFS+=("$(jq -r '(.categories.performance.score * 100) | round' "$RUN_REPORT")")
   A11YS+=("$(jq -r '(.categories.accessibility.score * 100) | round' "$RUN_REPORT")")
   BPS+=("$(jq -r '(.categories["best-practices"].score * 100) | round' "$RUN_REPORT")")
@@ -94,6 +120,9 @@ for run in 1 2 3; do
   TBTS+=("$(jq -r '.audits["total-blocking-time"].numericValue | round' "$RUN_REPORT")")
   rm -f "$RUN_REPORT"
 done
+
+kill "$LH_CHROME_PID" >/dev/null 2>&1 || true
+LH_CHROME_PID=""
 
 median3() { printf '%s\n' "$1" "$2" "$3" | sort -g | sed -n '2p'; }
 
@@ -131,7 +160,7 @@ async function checkRoute(port, path) {
   const dbgPort = 9240 + Math.floor(Math.random() * 400);
   const userDataDir = `${process.env.TMP_DIR}/cdp-gate-${process.pid}-${dbgPort}`;
   const proc = spawn(process.env.CHROME_BIN, [
-    '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-extensions',
+    '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-extensions',
     `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${userDataDir}`,
     `http://127.0.0.1:${port}${path}`
   ], { stdio: 'ignore' });

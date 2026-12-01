@@ -1,6 +1,9 @@
 using Microsoft.Extensions.Logging;
+using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.DataAccess;
+using NickSpaghetti.Web.Extensions;
 using NickSpaghetti.Web.Models;
+using NickSpaghetti.Web.Models.Enums;
 
 namespace NickSpaghetti.Web.Services;
 
@@ -30,7 +33,7 @@ public sealed partial class DevDatabaseInitializer(
         long postsTableExists = await migrationDataAccess.SelectTableExistsAsync("posts", cancellationToken).ConfigureAwait(false);
         if (postsTableExists == 0)
         {
-            string migrationsPath = configuration["MIGRATIONS_SQL_PATH"] ?? "/src/migrations/migrations.sql";
+            string migrationsPath = configuration[ConfigurationKeys.MigrationsSqlPath] ?? "/src/migrations/migrations.sql";
             if (!File.Exists(migrationsPath))
             {
                 LogMigrationsFileMissing(logger, migrationsPath);
@@ -46,7 +49,7 @@ public sealed partial class DevDatabaseInitializer(
             LogMigrationsApplied(logger, migrationsPath);
         }
 
-        IReadOnlyList<Post> existingPosts = await postDataAccess.SelectPublishedAsync(null, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<Post> existingPosts = await postDataAccess.SelectPublishedAsync(cancellationToken).ConfigureAwait(false);
         if (existingPosts.Count == 0)
         {
             string now = timeProvider.GetUtcNow().ToString("O");
@@ -57,7 +60,7 @@ public sealed partial class DevDatabaseInitializer(
                 Title = "Building nick-spagetti-dev on .NET 11 Native AOT",
                 Summary = "First devlog entry verifying Aspire, sqld, EF Core migrations, and Dapper.AOT.",
                 BodyMarkdown = "# Hello from BeastCoast\n\nRunning on .NET 11 Native AOT, HTMX 4.0.2, and Turso/libSQL.",
-                Category = "devlog",
+                Category = PostCategory.Devlog.ToSlug(),
                 PublishedAt = now,
                 CreatedAt = now,
                 UpdatedAt = now,
@@ -68,7 +71,7 @@ public sealed partial class DevDatabaseInitializer(
             LogSeededDevData(logger, "posts");
         }
 
-        IReadOnlyList<Project> existingProjects = await projectDataAccess.SelectPublishedAsync(null, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<Project> existingProjects = await projectDataAccess.SelectPublishedAsync(cancellationToken).ConfigureAwait(false);
         if (existingProjects.Count == 0)
         {
             string now = timeProvider.GetUtcNow().ToString("O");
@@ -80,7 +83,7 @@ public sealed partial class DevDatabaseInitializer(
                 Tagline = "Personal portfolio and BeastCoast game devlog built with .NET 11 Native AOT and HTMX 4.",
                 DescriptionMarkdown = "Server-rendered HTML with Razor Slices, HTMX 4.0.2, Dapper.AOT, and Turso.",
                 RepoUrl = "https://github.com/NickSpaghetti/nick-spagetti-dev",
-                Category = "repo",
+                Category = ProjectCategory.Repo.ToSlug(),
                 TechTagsJson = """["C# 15",".NET 11","Native AOT","HTMX 4","Turso"]""",
                 FeaturedOrder = 1,
                 CreatedAt = now,

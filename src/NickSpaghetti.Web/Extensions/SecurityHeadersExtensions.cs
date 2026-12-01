@@ -1,4 +1,4 @@
-namespace NickSpaghetti.Web.Endpoints;
+namespace NickSpaghetti.Web.Extensions;
 
 internal static class SecurityHeadersExtensions
 {

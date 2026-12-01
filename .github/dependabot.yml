@@ -4,6 +4,25 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "updated"
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      docker-base-images:
+        patterns:
+          - "*"
     commit-message:
       prefix: "updated"
 
@@ -11,5 +30,34 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      testing:
+        patterns:
+          - "xunit*"
+          - "Microsoft.Playwright"
+        update-types:
+          - minor
+          - patch
+      dotnet-aspire-otel:
+        patterns:
+          - "Microsoft.*"
+          - "Aspire.*"
+          - "OpenTelemetry.*"
+        exclude-patterns:
+          - "Microsoft.Playwright"
+        update-types:
+          - minor
+          - patch
+      app-libraries:
+        patterns:
+          - "Dapper*"
+          - "Markdig"
+          - "RazorSlices"
+          - "NetEscapades.*"
+        update-types:
+          - minor
+          - patch
     commit-message:
       prefix: "updated"

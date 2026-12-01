@@ -1,5 +1,7 @@
 using NickSpaghetti.Web.Dtos;
+using NickSpaghetti.Web.Extensions;
 using NickSpaghetti.Web.Models;
+using NickSpaghetti.Web.Models.Enums;
 using NickSpaghetti.Web.Models.Exceptions;
 
 namespace NickSpaghetti.Web.Services;
@@ -56,16 +58,11 @@ public sealed partial class PostService
 
     private static int? ParseAndValidateStatus(string? status)
     {
-        int? parsed = status?.Trim().ToLowerInvariant() switch
-        {
-            null or "" or "all" => null,
-            "draft" => 0,
-            "published" => 1,
-            _ => -1,
-        };
-
-        Validate((new ValidationRule(parsed == -1, "Status must be 'all', 'draft', or 'published'."), "status"));
-        return parsed;
+        bool valid = status is null || EnumExtensions.TryParsePostStatusFilter(status, out _);
+        Validate((new ValidationRule(!valid, "Status must be 'all', 'draft', or 'published'."), "status"));
+        return status is not null && EnumExtensions.TryParsePostStatusFilter(status, out PostStatusFilter parsed)
+            ? parsed.ToPublishedFlag()
+            : null;
     }
 
     private static void ValidatePostFound(Post? post, string identifier)

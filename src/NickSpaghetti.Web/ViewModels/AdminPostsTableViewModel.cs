@@ -1,11 +1,12 @@
 using NickSpaghetti.Web.Models;
+using NickSpaghetti.Web.Models.Enums;
 
 namespace NickSpaghetti.Web.ViewModels;
 
 public sealed record AdminPostsTableViewModel(
     string CsrfToken,
     string? SearchQuery,
-    string ActiveStatus,
+    PostStatusFilter ActiveStatus,
     IReadOnlyList<Post> Posts,
     int Page,
     int TotalPages,

@@ -8,18 +8,6 @@ using NickSpaghetti.Web.Models.Results;
 
 namespace NickSpaghetti.Web.Services;
 
-public interface IProjectService
-{
-    ValueTask<PagedProjectListResult> GetPublishedPagedAsync(string? category, int page = 1, int pageSize = 9, CancellationToken cancellationToken = default);
-    ValueTask<ProjectListResult> GetAllAsync(CancellationToken cancellationToken = default);
-    ValueTask<ProjectListResult> GetPublishedAsync(string? category, CancellationToken cancellationToken = default);
-    ValueTask<ProjectResult> GetBySlugAsync(string slug, CancellationToken cancellationToken = default);
-    ValueTask<ProjectResult> GetByIdAsync(string id, CancellationToken cancellationToken = default);
-    ValueTask<ProjectResult> CreateAsync(CreateProjectRequest request, CancellationToken cancellationToken = default);
-    ValueTask<ProjectResult> UpdateAsync(string id, CreateProjectRequest request, CancellationToken cancellationToken = default);
-    ValueTask<DeleteProjectResult> DeleteAsync(string id, CancellationToken cancellationToken = default);
-}
-
 public sealed partial class ProjectService(
     IProjectDataAccess dataAccess,
     TimeProvider timeProvider,
@@ -39,7 +27,9 @@ public sealed partial class ProjectService(
             int safeSize = Math.Clamp(pageSize, 1, 50);
             int offset = (safePage - 1) * safeSize;
 
-            IReadOnlyList<Project> fetched = await dataAccess.SelectPublishedPagedAsync(normalizedCategory, safeSize + 1, offset, cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<Project> fetched = normalizedCategory is null
+                ? await dataAccess.SelectPublishedPagedAsync(safeSize + 1, offset, cancellationToken).ConfigureAwait(false)
+                : await dataAccess.SelectPublishedByCategoryPagedAsync(normalizedCategory, safeSize + 1, offset, cancellationToken).ConfigureAwait(false);
             bool hasMore = fetched.Count > safeSize;
             IReadOnlyList<Project> items = hasMore ? fetched.Take(safeSize).ToList() : fetched;
             return new PagedProjects(items, safePage, safeSize, hasMore);
@@ -53,7 +43,9 @@ public sealed partial class ProjectService(
         {
             string? normalizedCategory = string.IsNullOrWhiteSpace(category) ? null : category.Trim();
             ValidateCategoryFilter(normalizedCategory);
-            return await dataAccess.SelectPublishedAsync(normalizedCategory, cancellationToken).ConfigureAwait(false);
+            return normalizedCategory is null
+                ? await dataAccess.SelectPublishedAsync(cancellationToken).ConfigureAwait(false)
+                : await dataAccess.SelectPublishedByCategoryAsync(normalizedCategory, cancellationToken).ConfigureAwait(false);
         }, category ?? "all");
 
     public ValueTask<ProjectResult> GetBySlugAsync(string slug, CancellationToken cancellationToken = default) =>
@@ -146,7 +138,12 @@ public sealed partial class ProjectService(
                 IsPublished = request.IsPublished ? 1 : 0,
             };
 
-            await dataAccess.UpdateAsync(updated, cancellationToken).ConfigureAwait(false);
+            int affected = await dataAccess.UpdateAsync(updated, cancellationToken).ConfigureAwait(false);
+            if (affected == 0)
+            {
+                throw new NotFoundProjectException(id);
+            }
+
             return updated;
         }, id);
 

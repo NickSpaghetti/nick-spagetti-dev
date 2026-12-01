@@ -1,40 +1,30 @@
-using System.Text.Json.Serialization;
+using Microsoft.Extensions.Options;
+using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.Dtos;
 using NickSpaghetti.Web.Models;
 using NickSpaghetti.Web.Models.Exceptions;
 using NickSpaghetti.Web.Models.Results;
 using NickSpaghetti.Web.Services;
+using NickSpaghetti.Web.Services.Orchestrations;
 using NickSpaghetti.Web.Slices;
 using NickSpaghetti.Web.ViewModels;
 
 namespace NickSpaghetti.Web.Endpoints;
-
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(IReadOnlyList<PostDto>))]
-[JsonSerializable(typeof(IReadOnlyList<ProjectDto>))]
-[JsonSerializable(typeof(PostDto))]
-[JsonSerializable(typeof(ProjectDto))]
-[JsonSerializable(typeof(CreatePostRequest))]
-[JsonSerializable(typeof(CreateProjectRequest))]
-[JsonSerializable(typeof(DeletedResult))]
-[JsonSerializable(typeof(UploadedMedia))]
-internal sealed partial class AppJsonContext : JsonSerializerContext;
 
 internal static class HomeEndpoints
 {
     private const string PublicEdgeCacheControl = "public, max-age=0, s-maxage=300";
 
     private static bool IsHtmxRequest(HttpRequest request) =>
-        request.Headers.TryGetValue("HX-Request", out Microsoft.Extensions.Primitives.StringValues val)
+        request.Headers.TryGetValue(HttpHeaderNames.HxRequest, out Microsoft.Extensions.Primitives.StringValues val)
         && string.Equals(val.ToString(), "true", StringComparison.OrdinalIgnoreCase);
 
     private static void ApplyPublicCacheHeaders(HttpResponse response, bool isHtmxFragment = false)
     {
         if (isHtmxFragment)
         {
-            // Never let HTMX partial fragments enter Cloudflare's shared edge cache
             response.Headers.CacheControl = "private, no-store";
-            response.Headers.Append("Vary", "HX-Request");
+            response.Headers.Append(HttpHeaderNames.Vary, HttpHeaderNames.HxRequest);
             return;
         }
 
@@ -43,36 +33,25 @@ internal static class HomeEndpoints
 
     public static void MapHomeEndpoints(this WebApplication app)
     {
-        app.MapGet("/", async (HttpResponse response, IProjectService projectService, IPostService postService, CancellationToken ct) =>
+        app.MapGet("/", async (HttpResponse response, ISiteOrchestrationService siteService, CancellationToken ct) =>
         {
-            PagedProjectListResult projectResult = await projectService.GetPublishedPagedAsync(null, page: 1, pageSize: 3, ct).ConfigureAwait(false);
-            PagedPostListResult postResult = await postService.GetPublishedPagedAsync(null, null, page: 1, pageSize: 6, cancellationToken: ct).ConfigureAwait(false);
-
-            IReadOnlyList<ProjectCardViewModel> projects = projectResult switch
+            HomeViewModel model = await siteService.GetHomeViewModelAsync(ct).ConfigureAwait(false);
+            if (model.IsDegraded)
             {
-                PagedProjects paged => paged.Items.Select(ProjectCardViewModel.FromModel).ToList(),
-                ProjectValidationException => [],
-                ProjectDependencyException => [],
-            };
-
-            IReadOnlyList<PostSummaryViewModel> posts = postResult switch
+                response.Headers.CacheControl = "private, no-store";
+            }
+            else
             {
-                PagedPosts paged => paged.Items.Select(PostSummaryViewModel.FromModel).ToList(),
-                PostValidationException => [],
-                PostDependencyException => [],
-            };
+                ApplyPublicCacheHeaders(response);
+            }
 
-            ApplyPublicCacheHeaders(response);
-            return Results.RazorSlice<Home, HomeViewModel>(new HomeViewModel(
-                new ProjectGridViewModel(projects, null, Page: 1, HasMore: false, ShowEmptySlots: true),
-                new PostGridViewModel(posts, null, null, Page: 1, HasMore: false, ShowEmptySlots: true)));
+            return Results.RazorSlice<Home, HomeViewModel>(model);
         }).ExcludeFromDescription();
 
         app.MapGet("/projects", async (HttpRequest request, HttpResponse response, string? category, int? page, IProjectService projectService, CancellationToken ct) =>
         {
             string? normalizedCategory = string.IsNullOrWhiteSpace(category) ? null : category.Trim();
-            int currentPage = Math.Max(1, page ?? 1);
-            PagedProjectListResult result = await projectService.GetPublishedPagedAsync(normalizedCategory, currentPage, pageSize: 9, ct).ConfigureAwait(false);
+            PagedProjectListResult result = await projectService.GetPublishedPagedAsync(normalizedCategory, Math.Max(1, page ?? 1), pageSize: 9, ct).ConfigureAwait(false);
 
             if (result.Value is PagedProjects paged)
             {
@@ -80,7 +59,7 @@ internal static class HomeEndpoints
                 ApplyPublicCacheHeaders(response, isHtmxFragment: isHtmx);
                 if (!isHtmx)
                 {
-                    response.Headers.Append("Vary", "HX-Request");
+                    response.Headers.Append(HttpHeaderNames.Vary, HttpHeaderNames.HxRequest);
                 }
 
                 return RenderProjects(request, normalizedCategory, paged);
@@ -93,32 +72,21 @@ internal static class HomeEndpoints
             };
         }).ExcludeFromDescription();
 
-        app.MapGet("/projects/{slug}", async (HttpResponse response, string slug, IProjectService projectService, CancellationToken ct) =>
+        app.MapGet("/projects/{slug}", async (HttpResponse response, string slug, ISiteOrchestrationService siteService, CancellationToken ct) =>
         {
-            ProjectResult result = await projectService.GetBySlugAsync(slug, ct).ConfigureAwait(false);
+            ProjectDetailResult result = await siteService.GetPublishedProjectDetailAsync(slug, ct).ConfigureAwait(false);
 
-            if (result.Value is Project project && project.IsPublished == 1)
+            if (result.Value is ProjectDetailViewModel model)
             {
                 ApplyPublicCacheHeaders(response);
-                return Results.RazorSlice<ProjectDetail, ProjectDetailViewModel>(
-                    new ProjectDetailViewModel(
-                        project.Slug,
-                        project.Name,
-                        project.Tagline,
-                        project.Category,
-                        project.RepoUrl,
-                        project.LiveUrl,
-                        project.CoverImageUrl,
-                        ProjectDto.ParseTechTags(project.TechTagsJson),
-                        MarkdownService.RenderToHtml(project.DescriptionMarkdown)));
+                return Results.RazorSlice<ProjectDetail, ProjectDetailViewModel>(model);
             }
 
             return result switch
             {
-                Project => Results.RazorSlice<NotFound, string>("That project is not published.", statusCode: StatusCodes.Status404NotFound),
                 ProjectValidationException ex when ex.IsNotFound => Results.RazorSlice<NotFound, string>($"No project found at '/projects/{slug}'.", statusCode: StatusCodes.Status404NotFound),
                 ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),
-                ProjectDependencyException => Results.Problem("Failed to load project.", statusCode: StatusCodes.Status500InternalServerError),
+                _ => Results.Problem("Failed to load project.", statusCode: StatusCodes.Status500InternalServerError),
             };
         }).ExcludeFromDescription();
 
@@ -126,8 +94,7 @@ internal static class HomeEndpoints
         {
             string? normalizedCategory = string.IsNullOrWhiteSpace(category) ? null : category.Trim();
             string? normalizedTag = string.IsNullOrWhiteSpace(tag) ? null : TagService.ToSlug(tag);
-            int currentPage = Math.Max(1, page ?? 1);
-            PagedPostListResult result = await postService.GetPublishedPagedAsync(normalizedCategory, q, currentPage, pageSize: 9, normalizedTag, ct).ConfigureAwait(false);
+            PagedPostListResult result = await postService.GetPublishedPagedAsync(normalizedCategory, q, Math.Max(1, page ?? 1), pageSize: 9, normalizedTag, ct).ConfigureAwait(false);
 
             if (result.Value is PagedPosts paged)
             {
@@ -135,7 +102,7 @@ internal static class HomeEndpoints
                 ApplyPublicCacheHeaders(response, isHtmxFragment: isHtmx);
                 if (!isHtmx)
                 {
-                    response.Headers.Append("Vary", "HX-Request");
+                    response.Headers.Append(HttpHeaderNames.Vary, HttpHeaderNames.HxRequest);
                 }
 
                 return RenderDevlogs(request, normalizedCategory, q, normalizedTag, paged);
@@ -148,50 +115,30 @@ internal static class HomeEndpoints
             };
         }).ExcludeFromDescription();
 
-        app.MapGet("/posts/{slug}", async (HttpResponse response, string slug, IPostService postService, ITagService tagService, CancellationToken ct) =>
+        app.MapGet("/posts/{slug}", async (HttpResponse response, string slug, ISiteOrchestrationService siteService, CancellationToken ct) =>
         {
-            PostResult result = await postService.GetBySlugAsync(slug, ct).ConfigureAwait(false);
+            PostDetailResult result = await siteService.GetPublishedPostDetailAsync(slug, ct).ConfigureAwait(false);
 
-            if (result.Value is Post post && post.IsPublished == 1)
+            if (result.Value is PostDetailViewModel model)
             {
-                TagListResult tagsResult = await tagService.GetForPostAsync(post.Id, ct).ConfigureAwait(false);
-                IReadOnlyList<Tag> tags = tagsResult switch
-                {
-                    IReadOnlyList<Tag> rows => rows,
-                    TagValidationException => [],
-                    TagDependencyException => [],
-                };
-
                 ApplyPublicCacheHeaders(response);
-                return Results.RazorSlice<PostDetail, PostDetailViewModel>(
-                    new PostDetailViewModel(
-                        post.Slug,
-                        post.Title,
-                        post.Summary,
-                        post.Category,
-                        PostSummaryViewModel.FormatDate(post.PublishedAt ?? post.UpdatedAt),
-                        MarkdownService.EstimateReadMinutes(post.BodyMarkdown),
-                        tags,
-                        MarkdownService.RenderToHtml(post.BodyMarkdown),
-                        post.CoverImageUrl));
+                return Results.RazorSlice<PostDetail, PostDetailViewModel>(model);
             }
 
             return result switch
             {
-                Post => Results.RazorSlice<NotFound, string>("That post is not published.", statusCode: StatusCodes.Status404NotFound),
                 PostValidationException ex when ex.IsNotFound => Results.RazorSlice<NotFound, string>($"No post found at '/posts/{slug}'.", statusCode: StatusCodes.Status404NotFound),
                 PostValidationException ex => Results.BadRequest(ex.DetailMessage),
-                PostDependencyException => Results.Problem("Failed to load post.", statusCode: StatusCodes.Status500InternalServerError),
+                _ => Results.Problem("Failed to load post.", statusCode: StatusCodes.Status500InternalServerError),
             };
         }).ExcludeFromDescription();
 
-        app.MapGet("/rss.xml", async (HttpRequest request, HttpResponse response, IPostService postService, CancellationToken ct) =>
+        app.MapGet("/rss.xml", async (HttpRequest request, HttpResponse response, IOptions<SiteOptions> siteOptions, IPostService postService, CancellationToken ct) =>
         {
             PagedPostListResult result = await postService.GetPublishedPagedAsync(null, null, page: 1, pageSize: 25, cancellationToken: ct).ConfigureAwait(false);
-            string origin = $"{request.Scheme}://{request.Host}";
-
             if (result.Value is PagedPosts paged)
             {
+                string origin = siteOptions.Value.CanonicalOrigin ?? $"{request.Scheme}://{request.Host}";
                 ApplyPublicCacheHeaders(response);
                 return Results.Text(RssService.BuildFeed(origin, paged.Items), "application/rss+xml; charset=utf-8");
             }
@@ -203,19 +150,17 @@ internal static class HomeEndpoints
             };
         }).ExcludeFromDescription();
 
-        app.MapGet("/sitemap.xml", async (HttpRequest request, HttpResponse response, IPostService postService, IProjectService projectService, CancellationToken ct) =>
+        app.MapGet("/sitemap.xml", async (HttpRequest request, HttpResponse response, IOptions<SiteOptions> siteOptions, ISiteOrchestrationService siteService, CancellationToken ct) =>
         {
-            PagedPostListResult postsResult = await postService.GetPublishedPagedAsync(null, null, page: 1, pageSize: 50, cancellationToken: ct).ConfigureAwait(false);
-            PagedProjectListResult projectsResult = await projectService.GetPublishedPagedAsync(null, page: 1, pageSize: 50, ct).ConfigureAwait(false);
-
-            if (postsResult.Value is not PagedPosts p || projectsResult.Value is not PagedProjects pr)
+            string origin = siteOptions.Value.CanonicalOrigin ?? $"{request.Scheme}://{request.Host}";
+            SitemapXmlResult result = await siteService.BuildSitemapXmlAsync(origin, ct).ConfigureAwait(false);
+            if (result.Value is string xml)
             {
-                return Results.Problem("Failed to build sitemap.", statusCode: StatusCodes.Status500InternalServerError);
+                ApplyPublicCacheHeaders(response);
+                return Results.Text(xml, "application/xml; charset=utf-8");
             }
 
-            string origin = $"{request.Scheme}://{request.Host}";
-            ApplyPublicCacheHeaders(response);
-            return Results.Text(SitemapService.BuildSitemap(origin, p.Items, pr.Items), "application/xml; charset=utf-8");
+            return Results.Problem("Failed to build sitemap.", statusCode: StatusCodes.Status500InternalServerError);
         }).ExcludeFromDescription();
 
         app.MapGet("/robots.txt", (HttpResponse response) =>

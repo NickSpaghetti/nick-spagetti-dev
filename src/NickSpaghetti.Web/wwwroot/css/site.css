@@ -916,6 +916,32 @@ main {
   padding: 2rem 0;
 }
 
+.not-found-section {
+  text-align: center;
+}
+
+.not-found-channel {
+  max-width: 440px;
+  margin: 1.5rem auto 0;
+  text-align: left;
+}
+
+.not-found-screen {
+  padding: 0.75rem;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #141416;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45);
+}
+
+.not-found-splash {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--rule);

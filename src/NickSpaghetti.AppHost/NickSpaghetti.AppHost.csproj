@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <UserSecretsId>nick-spaghetti-apphost-dev</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

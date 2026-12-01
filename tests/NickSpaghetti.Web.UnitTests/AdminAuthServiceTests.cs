@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Models.Results;
 using NickSpaghetti.Web.Services;
@@ -89,8 +90,16 @@ public sealed class AdminAuthServiceTests
     private static AdminAuthService CreateService(string jwksJson)
     {
         FakeJwksDataAccess jwks = new(jwksJson);
-        AdminAuthOptions options = new(TeamDomain, Audience, AllowedEmail, "super-secret-token", StaticJwksJson: null, AllowDevBypass: false);
-        return new AdminAuthService(jwks, options, TimeProvider.System, NullLogger<AdminAuthService>.Instance);
+        AdminAuthOptions options = new()
+        {
+            TeamDomain = TeamDomain,
+            Audience = Audience,
+            AllowedEmail = AllowedEmail,
+            ApiToken = "super-secret-token",
+            StaticJwksJson = null,
+            AllowDevBypass = false,
+        };
+        return new AdminAuthService(jwks, Options.Create(options), TimeProvider.System, NullLogger<AdminAuthService>.Instance);
     }
 
     private static string BuildJwksJson(string kid, RSA rsa)

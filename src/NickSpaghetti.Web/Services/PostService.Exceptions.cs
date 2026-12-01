@@ -17,12 +17,19 @@ public sealed partial class PostService
         {
             return new PostValidationException(ex);
         }
+        catch (Exception ex) when (ex is not OperationCanceledException && IsUniqueSlugConstraintViolation(ex))
+        {
+            return new PostValidationException(new AlreadyExistsPostException(context));
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogPostOperationFailed(logger, ex, context);
             return new PostDependencyException(new FailedPostStorageException(ex));
         }
     }
+
+    private static bool IsUniqueSlugConstraintViolation(Exception ex) =>
+        ex.Message.Contains("UNIQUE constraint failed: posts.slug", StringComparison.OrdinalIgnoreCase);
 
     private async ValueTask<PostListResult> TryCatch(Func<ValueTask<IReadOnlyList<Post>>> action, string context)
     {

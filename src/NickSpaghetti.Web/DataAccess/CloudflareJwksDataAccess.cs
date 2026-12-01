@@ -1,15 +1,12 @@
-namespace NickSpaghetti.Web.DataAccess;
+using NickSpaghetti.Web.Configuration;
 
-public interface ICloudflareJwksDataAccess
-{
-    ValueTask<string> FetchJwksJsonAsync(Uri certsUri, CancellationToken cancellationToken = default);
-}
+namespace NickSpaghetti.Web.DataAccess;
 
 public sealed class CloudflareJwksDataAccess(IHttpClientFactory httpClientFactory) : ICloudflareJwksDataAccess
 {
     public async ValueTask<string> FetchJwksJsonAsync(Uri certsUri, CancellationToken cancellationToken = default)
     {
-        using HttpClient httpClient = httpClientFactory.CreateClient("cf-jwks");
+        using HttpClient httpClient = httpClientFactory.CreateClient(HttpClientNames.CloudflareJwks);
         return await httpClient.GetStringAsync(certsUri, cancellationToken).ConfigureAwait(false);
     }
 }
