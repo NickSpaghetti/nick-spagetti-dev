@@ -1,13 +1,14 @@
 namespace NickSpaghetti.Web.DataAccess;
 
-public sealed record MediaStorageOptions(
-    string? EndpointUrl,
-    string? BucketName,
-    string? AccessKeyId,
-    string? SecretAccessKey,
-    string? PublicBaseUrl,
-    string Region = "auto")
+public sealed class MediaStorageOptions
 {
+    public string? EndpointUrl { get; set; }
+    public string? BucketName { get; set; }
+    public string? AccessKeyId { get; set; }
+    public string? SecretAccessKey { get; set; }
+    public string? PublicBaseUrl { get; set; }
+    public string Region { get; set; } = "auto";
+
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(EndpointUrl)
         && !string.IsNullOrWhiteSpace(BucketName)

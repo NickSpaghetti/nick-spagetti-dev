@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Models;
 
@@ -30,7 +31,7 @@ public sealed partial class DevDatabaseInitializer(
         long postsTableExists = await migrationDataAccess.SelectTableExistsAsync("posts", cancellationToken).ConfigureAwait(false);
         if (postsTableExists == 0)
         {
-            string migrationsPath = configuration["MIGRATIONS_SQL_PATH"] ?? "/src/migrations/migrations.sql";
+            string migrationsPath = configuration[ConfigurationKeys.MigrationsSqlPath] ?? "/src/migrations/migrations.sql";
             if (!File.Exists(migrationsPath))
             {
                 LogMigrationsFileMissing(logger, migrationsPath);

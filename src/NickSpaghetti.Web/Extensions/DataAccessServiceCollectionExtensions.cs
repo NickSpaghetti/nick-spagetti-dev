@@ -1,3 +1,4 @@
+using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.DataAccess;
 
 namespace NickSpaghetti.Web.Extensions;
@@ -6,28 +7,32 @@ public static class DataAccessServiceCollectionExtensions
 {
     public static IServiceCollection AddDataAccess(this IServiceCollection services, IConfiguration configuration)
     {
-        string databaseUrl = configuration["TURSO_DATABASE_URL"]
-#if GENERATE_OPENAPI
-            ?? "http://localhost:8081";
-#else
-            ?? throw new InvalidOperationException("TURSO_DATABASE_URL is required.");
-#endif
-        string? authToken = configuration["TURSO_AUTH_TOKEN"];
+        string databaseUrl = configuration[ConfigurationKeys.TursoDatabaseUrl]
+            ?? (OpenApiExtensions.IsOpenApiGenerationBuild
+                ? "http://localhost:8081"
+                : throw new InvalidOperationException($"{ConfigurationKeys.TursoDatabaseUrl} is required."));
 
-        services.AddHttpClient("libsql");
-        services.AddHttpClient("cf-jwks");
-        services.AddHttpClient("media-storage");
+        services.AddHttpClient(HttpClientNames.LibSql);
+        services.AddHttpClient(HttpClientNames.CloudflareJwks);
+        services.AddHttpClient(HttpClientNames.MediaStorage);
 
-        services.AddSingleton(_ => new MediaStorageOptions(
-            EndpointUrl: configuration["R2_ENDPOINT_URL"],
-            BucketName: configuration["R2_BUCKET_NAME"],
-            AccessKeyId: configuration["R2_ACCESS_KEY_ID"],
-            SecretAccessKey: configuration["R2_SECRET_ACCESS_KEY"],
-            PublicBaseUrl: configuration["R2_PUBLIC_BASE_URL"],
-            Region: configuration["R2_REGION"] ?? "auto"));
+        services.AddOptions<DatabaseOptions>().Configure(options =>
+        {
+            options.DatabaseUrl = databaseUrl;
+            options.AuthToken = configuration[ConfigurationKeys.TursoAuthToken];
+        });
 
-        services.AddSingleton<IDbConnectionFactory>(sp =>
-            new LibSqlConnectionFactory(sp.GetRequiredService<IHttpClientFactory>(), databaseUrl, authToken));
+        services.AddOptions<MediaStorageOptions>().Configure(options =>
+        {
+            options.EndpointUrl = configuration[ConfigurationKeys.R2EndpointUrl];
+            options.BucketName = configuration[ConfigurationKeys.R2BucketName];
+            options.AccessKeyId = configuration[ConfigurationKeys.R2AccessKeyId];
+            options.SecretAccessKey = configuration[ConfigurationKeys.R2SecretAccessKey];
+            options.PublicBaseUrl = configuration[ConfigurationKeys.R2PublicBaseUrl];
+            options.Region = configuration[ConfigurationKeys.R2Region] ?? "auto";
+        });
+
+        services.AddSingleton<IDbConnectionFactory, LibSqlConnectionFactory>();
         services.AddSingleton<ICloudflareJwksDataAccess, CloudflareJwksDataAccess>();
         services.AddSingleton<IMediaStorageDataAccess, S3MediaStorageDataAccess>();
         services.AddSingleton<IPostDataAccess, PostDataAccess>();
