@@ -1,0 +1,40 @@
+@inherits RazorSlice<ProjectsViewModel>
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+<section class="section">
+  <div class="section-header">
+    <h1>Projects</h1>
+  </div>
+
+  <div class="filter-bar">
+    <div class="chip-group" role="navigation" aria-label="Project categories">
+      <a class="chip @(Model.ActiveCategory is null ? "is-active" : "")"
+         href="/projects"
+         hx-get="/projects"
+         hx-target="#project-grid"
+         hx-push-url="true">all</a>
+      <a class="chip @(Model.ActiveCategory == "beastcoast" ? "is-active" : "")"
+         href="/projects?category=beastcoast"
+         hx-get="/projects?category=beastcoast"
+         hx-target="#project-grid"
+         hx-push-url="true">beastcoast</a>
+      <a class="chip @(Model.ActiveCategory == "repo" ? "is-active" : "")"
+         href="/projects?category=repo"
+         hx-get="/projects?category=repo"
+         hx-target="#project-grid"
+         hx-push-url="true">repos</a>
+    </div>
+  </div>
+
+  <div id="project-grid">
+    @(await RenderPartialAsync<_ProjectGrid, ProjectGridViewModel>(Model.Grid))
+  </div>
+</section>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        "Projects — Nick Spaghetti",
+        "Repository projects and BeastCoast game development showcase.",
+        Model.ActiveCategory == "beastcoast" ? "beastcoast" : "projects",
+        LoadHtmx: true);
+}

@@ -1,0 +1,47 @@
+@inherits RazorSlice<PostDetailViewModel>
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+<article class="article">
+  <header class="article-header">
+    <div class="article-meta">
+      <span class="post-cat">@PostCategories.Label(Model.Category)</span>
+      <time datetime="@Model.FormattedDate">@Model.FormattedDate</time>
+      <span>&middot; @Model.ReadMinutes min read</span>
+    </div>
+    @if (Model.Tags.Count > 0)
+    {
+      <div class="tag-row">
+        @foreach (Tag tag in Model.Tags)
+        {
+          <a class="chip" href="/devlogs?tag=@Uri.EscapeDataString(tag.Slug)">#@tag.Name</a>
+        }
+      </div>
+    }
+    <h1>@Model.Title</h1>
+    <p class="post-summary">@Model.Summary</p>
+  </header>
+
+  @if (!string.IsNullOrWhiteSpace(Model.CoverImageUrl))
+  {
+    <div class="card-media">
+      <img src="@Model.CoverImageUrl" alt="@Model.Title cover" width="800" height="450" />
+    </div>
+  }
+
+  <div class="prose">
+    @{ WriteLiteral(Model.RenderedHtml); }
+  </div>
+
+  <p class="back-link">
+    <a href="/devlogs">&larr; back to devlogs</a>
+  </p>
+</article>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        $"{Model.Title} — Nick Spaghetti",
+        Model.Summary,
+        "devlogs",
+        OgImageUrl: Model.CoverImageUrl,
+        OgType: "article");
+}

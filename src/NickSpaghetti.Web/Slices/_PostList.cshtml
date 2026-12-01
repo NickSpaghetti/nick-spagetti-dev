@@ -1,0 +1,98 @@
+@inherits RazorSlice<PostGridViewModel>
+@if (Model.Posts.Count == 0 && Model.Page == 1)
+{
+  <div class="empty-state">No devlogs or posts matched your query.</div>
+}
+else
+{
+  int emptySlots = 0;
+  if (Model.ShowEmptySlots && !Model.HasMore)
+  {
+    int minSlots = Model.Page == 1 ? 6 : 0;
+    if (Model.Posts.Count < minSlots)
+    {
+      emptySlots = minSlots - Model.Posts.Count;
+    }
+    else
+    {
+      int remainder = Model.Posts.Count % 3;
+      emptySlots = remainder == 0 ? 0 : 3 - remainder;
+    }
+  }
+
+  <div class="wii-grid" role="list">
+    @foreach (PostSummaryViewModel post in Model.Posts)
+    {
+      <a class="wii-channel" href="/posts/@post.Slug" role="listitem">
+        <div class="wii-channel-screen">
+          <div class="wii-channel-top">
+            <span class="wii-channel-cat">@PostCategories.Label(post.Category)</span>
+            <time class="wii-channel-date" datetime="@post.FormattedDate">@post.FormattedDate</time>
+          </div>
+          <h3 class="wii-channel-title">@post.Title</h3>
+          <p class="wii-channel-summary">@post.Summary</p>
+        </div>
+        <div class="wii-channel-bar">
+          <span>open &rarr;</span>
+        </div>
+      </a>
+    }
+    @for (int i = 0; i < emptySlots; i++)
+    {
+      <div class="wii-channel wii-channel-empty" aria-hidden="true">
+        <span class="wii-empty-label">empty channel</span>
+      </div>
+    }
+  </div>
+
+  @if (Model.Page > 1 || Model.HasMore)
+  {
+    string prevUrl = BuildDevlogsUrl(Model.Page - 1, Model.ActiveCategory, Model.SearchQuery, Model.ActiveTag);
+    string nextUrl = BuildDevlogsUrl(Model.Page + 1, Model.ActiveCategory, Model.SearchQuery, Model.ActiveTag);
+
+    <nav class="pagination-bar" aria-label="Devlogs pagination">
+      <span class="post-date">Page @Model.Page</span>
+      <div class="admin-actions">
+        @if (Model.Page > 1)
+        {
+          <a class="chip"
+             href="@prevUrl"
+             hx-get="@prevUrl"
+             hx-target="#post-list"
+             hx-push-url="true">&larr; prev</a>
+        }
+        @if (Model.HasMore)
+        {
+          <a class="chip"
+             href="@nextUrl"
+             hx-get="@nextUrl"
+             hx-target="#post-list"
+             hx-push-url="true">next &rarr;</a>
+        }
+      </div>
+    </nav>
+  }
+}
+
+@functions {
+    private static string BuildDevlogsUrl(int page, string? category, string? q, string? tag)
+    {
+        List<string> queryParts = [$"page={page}"];
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            queryParts.Add($"category={Uri.EscapeDataString(category)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            queryParts.Add($"q={Uri.EscapeDataString(q)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(tag))
+        {
+            queryParts.Add($"tag={Uri.EscapeDataString(tag)}");
+        }
+
+        return $"/devlogs?{string.Join('&', queryParts)}";
+    }
+}

@@ -1,0 +1,88 @@
+@inherits RazorSlice<ProjectGridViewModel>
+@if (Model.Projects.Count == 0 && Model.Page == 1)
+{
+  <div class="empty-state">No projects found for this filter.</div>
+}
+else
+{
+  int emptySlots = 0;
+  if (Model.ShowEmptySlots && !Model.HasMore)
+  {
+    int minSlots = Model.Page == 1 ? 3 : 0;
+    if (Model.Projects.Count < minSlots)
+    {
+      emptySlots = minSlots - Model.Projects.Count;
+    }
+    else
+    {
+      int remainder = Model.Projects.Count % 3;
+      emptySlots = remainder == 0 ? 0 : 3 - remainder;
+    }
+  }
+
+  <div class="wii-grid" role="list">
+    @foreach (ProjectCardViewModel project in Model.Projects)
+    {
+      <a class="wii-channel" href="/projects/@project.Slug" role="listitem">
+        @if (!string.IsNullOrWhiteSpace(project.CoverImageUrl))
+        {
+          <div class="wii-channel-cover">
+            <img src="@project.CoverImageUrl" alt="@project.Name preview" width="640" height="360" loading="lazy" />
+          </div>
+        }
+        <div class="wii-channel-screen">
+          <div class="wii-channel-top">
+            <span class="wii-channel-cat">@project.Category</span>
+            @if (project.TechTags.Count > 0)
+            {
+              <span class="wii-channel-date">@string.Join(" · ", project.TechTags.Take(2))</span>
+            }
+          </div>
+          <h3 class="wii-channel-title">@project.Name</h3>
+          <p class="wii-channel-summary">@project.Tagline</p>
+        </div>
+        <div class="wii-channel-bar">
+          <span>open &rarr;</span>
+        </div>
+      </a>
+    }
+    @for (int i = 0; i < emptySlots; i++)
+    {
+      <div class="wii-channel wii-channel-empty" aria-hidden="true">
+        <span class="wii-empty-label">empty channel</span>
+      </div>
+    }
+  </div>
+
+  @if (Model.Page > 1 || Model.HasMore)
+  {
+    string prevUrl = Model.ActiveCategory is null
+        ? $"/projects?page={Model.Page - 1}"
+        : $"/projects?category={Uri.EscapeDataString(Model.ActiveCategory)}&page={Model.Page - 1}";
+    string nextUrl = Model.ActiveCategory is null
+        ? $"/projects?page={Model.Page + 1}"
+        : $"/projects?category={Uri.EscapeDataString(Model.ActiveCategory)}&page={Model.Page + 1}";
+
+    <nav class="pagination-bar" aria-label="Projects pagination">
+      <span class="post-date">Page @Model.Page</span>
+      <div class="admin-actions">
+        @if (Model.Page > 1)
+        {
+          <a class="chip"
+             href="@prevUrl"
+             hx-get="@prevUrl"
+             hx-target="#project-grid"
+             hx-push-url="true">&larr; prev</a>
+        }
+        @if (Model.HasMore)
+        {
+          <a class="chip"
+             href="@nextUrl"
+             hx-get="@nextUrl"
+             hx-target="#project-grid"
+             hx-push-url="true">next &rarr;</a>
+        }
+      </div>
+    </nav>
+  }
+}

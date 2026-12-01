@@ -1,0 +1,74 @@
+@inherits RazorSlice<AdminEditProjectViewModel>
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+<meta name="csrf-token" content="@Model.CsrfToken" />
+<script src="/js/admin.js" defer></script>
+
+<section class="section">
+  <div class="section-header">
+    <h1>Edit Project</h1>
+    <span class="post-date">id: @Model.Project.Id &middot; updated: @Model.Project.UpdatedAt</span>
+  </div>
+
+  <div class="admin-card">
+    <form method="post" action="/admin/projects/@Model.Project.Id/edit">
+      <input type="hidden" name="__RequestVerificationToken" value="@Model.CsrfToken" />
+      <div class="filter-bar">
+        <input class="search-input" name="slug" value="@Model.Project.Slug" placeholder="slug" required />
+        <input class="search-input" name="name" value="@Model.Project.Name" placeholder="Project Name" required />
+        <select class="search-input" name="category" aria-label="Project category">
+          <option value="repo" selected="@(Model.Project.Category == "repo")">repo</option>
+          <option value="beastcoast" selected="@(Model.Project.Category == "beastcoast")">beastcoast</option>
+        </select>
+        <input class="search-input" type="number" name="featuredOrder" value="@Model.Project.FeaturedOrder" aria-label="Featured order" />
+      </div>
+      <div class="form-row">
+        <input class="search-input form-full" name="tagline" value="@Model.Project.Tagline" placeholder="One-line tagline" required />
+      </div>
+      <div class="filter-bar">
+        <input class="search-input" name="repoUrl" value="@Model.Project.RepoUrl" placeholder="GitHub Repo URL (optional)" />
+        <input class="search-input" name="liveUrl" value="@Model.Project.LiveUrl" placeholder="Live Demo URL (optional)" />
+        <input class="search-input" name="techTags" value="@Model.TechTagsCsv" placeholder="Tech tags CSV" />
+      </div>
+      <div class="form-row">
+        <input class="search-input form-full" name="coverImageUrl" value="@Model.Project.CoverImageUrl" placeholder="Cover image URL (optional, or click 'set cover' below)" />
+      </div>
+      <div class="form-row">
+        @(await RenderPartialAsync<_MediaUploader>())
+      </div>
+      <div class="form-row">
+        <textarea class="search-input form-textarea"
+                  name="descriptionMarkdown"
+                  placeholder="# Project architecture &amp; notes..."
+                  hx-post="/admin/preview"
+                  hx-trigger="input changed delay:300ms"
+                  hx-target="#markdown-preview"
+                  required>@Model.Project.DescriptionMarkdown</textarea>
+      </div>
+      <div class="filter-bar">
+        <label>
+          <input type="checkbox" name="saveAsDraft" value="true" checked="@(Model.Project.IsPublished == 0)" /> Save as draft
+        </label>
+        <div class="admin-actions">
+          <a class="chip" href="/admin">cancel</a>
+          <button type="submit" class="chip is-active">save changes</button>
+        </div>
+      </div>
+    </form>
+
+    <div class="preview-box">
+      <h3>Live Preview</h3>
+      <div id="markdown-preview" class="prose">
+        @{ WriteLiteral(Model.InitialPreviewHtml); }
+      </div>
+    </div>
+  </div>
+</section>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        $"Edit: {Model.Project.Name} — Admin",
+        "Edit portfolio project or BeastCoast showcase entry.",
+        string.Empty,
+        LoadHtmx: true);
+}

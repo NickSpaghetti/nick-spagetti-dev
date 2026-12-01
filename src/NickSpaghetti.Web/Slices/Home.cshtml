@@ -1,0 +1,39 @@
+@inherits RazorSlice<HomeViewModel>
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+<section class="hero">
+  <h1>Nick Spaghetti</h1>
+  <p>
+    Software engineer and game developer. Building backend systems, developer tools,
+    and games at BeastCoast.
+  </p>
+  <div class="hero-links">
+    <a href="https://github.com/NickSpaghetti" rel="noopener noreferrer">github</a>
+    <a href="/projects">projects</a>
+    <a href="/devlogs">devlogs</a>
+    <a href="/about">about</a>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-header">
+    <h2>Featured Work</h2>
+    <a href="/projects">all projects &rarr;</a>
+  </div>
+  @(await RenderPartialAsync<_ProjectGrid, ProjectGridViewModel>(Model.FeaturedProjects))
+</section>
+
+<section class="section">
+  <div class="section-header">
+    <h2>Latest Devlogs</h2>
+    <a href="/devlogs">all posts &rarr;</a>
+  </div>
+  @(await RenderPartialAsync<_PostList, PostGridViewModel>(Model.LatestPosts))
+</section>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        "Nick Spaghetti",
+        "Personal portfolio, repo showcase, and BeastCoast game development devlog for Nick Spaghetti.",
+        "home");
+}

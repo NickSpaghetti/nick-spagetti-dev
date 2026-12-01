@@ -1,0 +1,50 @@
+@inherits RazorSlice<ProjectDetailViewModel>
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+<article class="article">
+  <header class="article-header">
+    <div class="article-meta">
+      <span class="post-cat">@Model.Category</span>
+      @if (Model.TechTags.Count > 0)
+      {
+        <span>&middot; @string.Join(" / ", Model.TechTags)</span>
+      }
+    </div>
+    <h1>@Model.Name</h1>
+    <p class="post-summary">@Model.Tagline</p>
+    <div class="card-links">
+      @if (!string.IsNullOrWhiteSpace(Model.RepoUrl))
+      {
+        <a href="@Model.RepoUrl" rel="noopener noreferrer">repo &rarr;</a>
+      }
+      @if (!string.IsNullOrWhiteSpace(Model.LiveUrl))
+      {
+        <a href="@Model.LiveUrl" rel="noopener noreferrer">live &rarr;</a>
+      }
+    </div>
+  </header>
+
+  @if (!string.IsNullOrWhiteSpace(Model.CoverImageUrl))
+  {
+    <div class="card-media">
+      <img src="@Model.CoverImageUrl" alt="@Model.Name preview" width="800" height="450" />
+    </div>
+  }
+
+  <div class="prose">
+    @{ WriteLiteral(Model.RenderedHtml); }
+  </div>
+
+  <p class="back-link">
+    <a href="/projects">&larr; back to projects</a>
+  </p>
+</article>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        $"{Model.Name} — Nick Spaghetti",
+        Model.Tagline,
+        Model.Category == "beastcoast" ? "beastcoast" : "projects",
+        OgImageUrl: Model.CoverImageUrl,
+        OgType: "article");
+}

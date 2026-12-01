@@ -1,0 +1,15 @@
+@inherits RazorSlice<string>
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+<section class="section">
+  <h1>404 Not Found</h1>
+  <p class="post-summary">@Model</p>
+  <p><a href="/">&larr; back home</a></p>
+</section>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        "404 Not Found — Nick Spaghetti",
+        "The requested page was not found.",
+        string.Empty);
+}

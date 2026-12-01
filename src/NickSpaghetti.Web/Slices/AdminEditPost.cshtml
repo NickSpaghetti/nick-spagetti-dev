@@ -1,0 +1,73 @@
+@inherits RazorSlice<AdminEditPostViewModel>
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+<meta name="csrf-token" content="@Model.CsrfToken" />
+<script src="/js/admin.js" defer></script>
+
+<section class="section">
+  <div class="section-header">
+    <h1>Edit Post</h1>
+    <span class="post-date">id: @Model.Post.Id &middot; updated: @Model.Post.UpdatedAt</span>
+  </div>
+
+  <div class="admin-card">
+    <form method="post" action="/admin/posts/@Model.Post.Id/edit">
+      <input type="hidden" name="__RequestVerificationToken" value="@Model.CsrfToken" />
+      <div class="filter-bar">
+        <input class="search-input" name="slug" value="@Model.Post.Slug" placeholder="slug" required />
+        <input class="search-input" name="title" value="@Model.Post.Title" placeholder="Title" required />
+        <select class="search-input" name="category" aria-label="Post category">
+          @foreach ((string slug, string label) in PostCategories.All)
+          {
+            <option value="@slug" selected="@(Model.Post.Category == slug)">@label</option>
+          }
+        </select>
+      </div>
+      <div class="form-row">
+        <input class="search-input form-full" name="summary" value="@Model.Post.Summary" placeholder="Short summary" required />
+      </div>
+      <div class="form-row">
+        <input class="search-input form-full" name="coverImageUrl" value="@Model.Post.CoverImageUrl" placeholder="Cover image URL (optional, or click 'set cover' below)" />
+      </div>
+      <div class="form-row">
+        @(await RenderPartialAsync<_TagPicker, TagPickerViewModel>(new TagPickerViewModel(Model.TagsCsv, Model.AllTags)))
+      </div>
+      <div class="form-row">
+        @(await RenderPartialAsync<_MediaUploader>())
+      </div>
+      <div class="form-row">
+        <textarea class="search-input form-textarea"
+                  name="bodyMarkdown"
+                  placeholder="# Markdown body..."
+                  hx-post="/admin/preview"
+                  hx-trigger="input changed delay:300ms"
+                  hx-target="#markdown-preview"
+                  required>@Model.Post.BodyMarkdown</textarea>
+      </div>
+      <div class="filter-bar">
+        <label>
+          <input type="checkbox" name="saveAsDraft" value="true" checked="@(Model.Post.IsPublished == 0)" /> Save as draft
+        </label>
+        <div class="admin-actions">
+          <a class="chip" href="/admin">cancel</a>
+          <button type="submit" class="chip is-active">save changes</button>
+        </div>
+      </div>
+    </form>
+
+    <div class="preview-box">
+      <h3>Live Preview</h3>
+      <div id="markdown-preview" class="prose">
+        @{ WriteLiteral(Model.InitialPreviewHtml); }
+      </div>
+    </div>
+  </div>
+</section>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        $"Edit: {Model.Post.Title} — Admin",
+        "Edit blog post or devlog entry.",
+        string.Empty,
+        LoadHtmx: true);
+}
