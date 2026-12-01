@@ -4,14 +4,19 @@
 <section class="section not-found-section">
   <h1>404 &mdash; This is not the pasta you are looking for.</h1>
   <p class="post-summary">@Model</p>
-  <div class="not-found-media">
-    <img src="/img/not-found.png"
-         alt="This is not the pasta you are looking for"
-         width="1280"
-         height="720"
-         class="not-found-splash" />
-  </div>
-  <p class="back-link"><a href="/">&larr; back home</a></p>
+
+  <a class="wii-channel not-found-channel" href="/">
+    <div class="wii-channel-screen not-found-screen">
+      <img src="/img/not-found.png"
+           alt="This is not the pasta you are looking for"
+           width="1280"
+           height="720"
+           class="not-found-splash" />
+    </div>
+    <div class="wii-channel-bar">
+      <span>&larr; back home</span>
+    </div>
+  </a>
 </section>
 
 @functions {
