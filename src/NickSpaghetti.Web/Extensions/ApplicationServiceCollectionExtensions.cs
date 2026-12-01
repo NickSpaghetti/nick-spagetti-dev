@@ -1,4 +1,7 @@
-namespace NickSpaghetti.Web.Services;
+using NickSpaghetti.Web.Services;
+using NickSpaghetti.Web.Services.Orchestrations;
+
+namespace NickSpaghetti.Web.Extensions;
 
 public static class ApplicationServiceCollectionExtensions
 {
@@ -23,6 +26,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ITagService, TagService>();
         services.AddScoped<IPostExportService, PostExportService>();
         services.AddScoped<IMediaService, MediaService>();
+        services.AddScoped<ISiteOrchestrationService, SiteOrchestrationService>();
+        services.AddScoped<IAdminOrchestrationService, AdminOrchestrationService>();
         services.AddTransient<DevDatabaseInitializer>();
 
         return services;

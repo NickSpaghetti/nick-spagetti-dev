@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.HttpOverrides;
 using NickSpaghetti.ServiceDefaults;
-using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Endpoints;
+using NickSpaghetti.Web.Extensions;
 using NickSpaghetti.Web.Services;
 
 WebApplicationBuilder builder = WebApplication.CreateSlimBuilder(args);

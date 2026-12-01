@@ -1,4 +1,6 @@
-namespace NickSpaghetti.Web.DataAccess;
+using NickSpaghetti.Web.DataAccess;
+
+namespace NickSpaghetti.Web.Extensions;
 
 public static class DataAccessServiceCollectionExtensions
 {
