@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Http.Features;
 using NickSpaghetti.Web.Dtos;
 using NickSpaghetti.Web.Models;
 using NickSpaghetti.Web.Models.Exceptions;
 using NickSpaghetti.Web.Models.Results;
 using NickSpaghetti.Web.Services;
+using NickSpaghetti.Web.Services.Orchestrations;
 using NickSpaghetti.Web.Slices;
 using NickSpaghetti.Web.ViewModels;
 
@@ -12,8 +14,6 @@ namespace NickSpaghetti.Web.Endpoints;
 internal static class AdminEndpoints
 {
     private const string CfAccessHeader = "Cf-Access-Jwt-Assertion";
-    private const long MaxUploadRequestBytes = MediaService.MaxImageBytes + (256 * 1024);
-    private static readonly SemaphoreSlim UploadConcurrencyGate = new(2, 2);
 
     public static void MapAdminEndpoints(this WebApplication app)
     {
@@ -27,77 +27,21 @@ internal static class AdminEndpoints
             string? status,
             int? page,
             IAntiforgery antiforgery,
-            IPostService postService,
-            IProjectService projectService,
-            ITagService tagService,
+            IAdminOrchestrationService adminService,
             CancellationToken ct) =>
         {
-            string subject = httpContext.Items["AdminSubject"] as string ?? "admin";
             AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(httpContext);
-            int currentPage = Math.Max(1, page ?? 1);
-            const int pageSize = 10;
-            string activeStatus = status?.Trim().ToLowerInvariant() switch
+            string csrf = tokens.RequestToken ?? string.Empty;
+
+            if (IsHtmxRequest(httpContext.Request))
             {
-                "draft" => "draft",
-                "published" => "published",
-                _ => "all",
-            };
-
-            (long allCount, long draftCount, long publishedCount) = await postService.GetAdminStatusCountsAsync(q, ct).ConfigureAwait(false);
-            long selectedTotal = activeStatus switch
-            {
-                "draft" => draftCount,
-                "published" => publishedCount,
-                _ => allCount,
-            };
-
-            PagedPostListResult postResult = await postService.GetAdminPagedAsync(q, activeStatus, currentPage, pageSize, selectedTotal, ct).ConfigureAwait(false);
-            IReadOnlyList<Post> items = postResult switch
-            {
-                PagedPosts p => p.Items,
-                PostValidationException => [],
-                PostDependencyException => [],
-            };
-
-            int totalPages = Math.Max(1, (int)Math.Ceiling(selectedTotal / (double)pageSize));
-            AdminPostsTableViewModel tableModel = new(
-                tokens.RequestToken ?? string.Empty,
-                q,
-                activeStatus,
-                items,
-                currentPage,
-                totalPages,
-                selectedTotal,
-                allCount,
-                draftCount,
-                publishedCount);
-
-            bool isHtmx = httpContext.Request.Headers.TryGetValue("HX-Request", out Microsoft.Extensions.Primitives.StringValues val)
-                && string.Equals(val.ToString(), "true", StringComparison.OrdinalIgnoreCase);
-
-            if (isHtmx)
-            {
-                return Results.RazorSlice<_AdminPostsTable, AdminPostsTableViewModel>(tableModel);
+                AdminPostsTableViewModel table = await adminService.GetPostsTableAsync(csrf, q, status, page, ct).ConfigureAwait(false);
+                return Results.RazorSlice<_AdminPostsTable, AdminPostsTableViewModel>(table);
             }
 
-            ProjectListResult projectResult = await projectService.GetAllAsync(ct).ConfigureAwait(false);
-            IReadOnlyList<Project> projects = projectResult switch
-            {
-                IReadOnlyList<Project> rows => rows,
-                ProjectValidationException => [],
-                ProjectDependencyException => [],
-            };
-
-            TagListResult tagResult = await tagService.GetAllAsync(ct).ConfigureAwait(false);
-            IReadOnlyList<Tag> tags = tagResult switch
-            {
-                IReadOnlyList<Tag> rows => rows,
-                TagValidationException => [],
-                TagDependencyException => [],
-            };
-
-            return Results.RazorSlice<Admin, AdminViewModel>(
-                new AdminViewModel(subject, tokens.RequestToken ?? string.Empty, tableModel, projects, tags));
+            string subject = httpContext.Items["AdminSubject"] as string ?? "admin";
+            AdminViewModel dashboard = await adminService.GetDashboardAsync(subject, csrf, q, status, page, ct).ConfigureAwait(false);
+            return Results.RazorSlice<Admin, AdminViewModel>(dashboard);
         });
 
         adminUi.MapPost("/preview", async (HttpContext httpContext, IAntiforgery antiforgery, CancellationToken ct) =>
@@ -114,23 +58,23 @@ internal static class AdminEndpoints
                 markdown = form["descriptionMarkdown"].ToString();
             }
 
-            string html = MarkdownService.RenderToHtml(markdown);
-            return Results.Content(html, "text/html; charset=utf-8");
+            return Results.Content(MarkdownService.RenderToHtml(markdown), "text/html; charset=utf-8");
         });
 
         adminUi.MapPost("/media", async (HttpContext httpContext, IAntiforgery antiforgery, IMediaService mediaService, CancellationToken ct) =>
         {
-            if (httpContext.Request.ContentLength is > MaxUploadRequestBytes)
+            if (httpContext.Request.ContentLength is > MediaService.MaxUploadRequestBytes)
             {
                 return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
             }
 
-            Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature? bodySizeFeature =
-                httpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+            IHttpMaxRequestBodySizeFeature? bodySizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
             if (bodySizeFeature is { IsReadOnly: false })
             {
-                bodySizeFeature.MaxRequestBodySize = MaxUploadRequestBytes;
+                bodySizeFeature.MaxRequestBodySize = MediaService.MaxUploadRequestBytes;
             }
+
+            using IDisposable uploadSlot = await mediaService.AcquireUploadSlotAsync(ct).ConfigureAwait(false);
 
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -142,30 +86,13 @@ internal static class AdminEndpoints
                 return Results.BadRequest("Multipart form upload is required.");
             }
 
-            await UploadConcurrencyGate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
                 IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
-                IFormFile? file = form.Files.GetFile("file");
-                if (file is null || file.Length == 0)
-                {
-                    return Results.BadRequest("Please select an image file.");
-                }
-
-                if (file.Length > MediaService.MaxImageBytes)
-                {
-                    return Results.BadRequest($"Image must be {MediaService.MaxImageBytes / (1024 * 1024)} MiB or smaller.");
-                }
-
-                // Single exact-size buffer (no MemoryStream + ToArray() duplicate copy)
-                byte[] buffer = new byte[file.Length];
-                await using (Stream uploadStream = file.OpenReadStream())
-                {
-                    await uploadStream.ReadExactlyAsync(buffer, ct).ConfigureAwait(false);
-                }
-
-                string? alt = form["alt"].ToString();
-                MediaUploadResult result = await mediaService.UploadImageAsync(buffer, alt, ct).ConfigureAwait(false);
+                MediaUploadResult result = await mediaService.UploadFormFileAsync(
+                    form.Files.GetFile("file"),
+                    form["alt"].ToString(),
+                    ct).ConfigureAwait(false);
 
                 return result switch
                 {
@@ -183,10 +110,6 @@ internal static class AdminEndpoints
             {
                 return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
             }
-            finally
-            {
-                UploadConcurrencyGate.Release();
-            }
         });
 
         adminUi.MapGet("/posts/export", async (IPostExportService exportService, CancellationToken ct) =>
@@ -199,7 +122,7 @@ internal static class AdminEndpoints
             };
         });
 
-        adminUi.MapPost("/posts", async (HttpContext httpContext, IAntiforgery antiforgery, IPostService postService, ITagService tagService, CancellationToken ct) =>
+        adminUi.MapPost("/posts", async (HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -207,83 +130,25 @@ internal static class AdminEndpoints
             }
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
-            string tagsCsv = form["tags"].ToString();
-            if (TagService.ValidateTagsCsv(tagsCsv) is { } tagError)
-            {
-                return Results.BadRequest(tagError.FormatErrors());
-            }
-
-            PostResult result = await postService.CreateAsync(ReadPostForm(form), ct).ConfigureAwait(false);
-            if (result.Value is Post created)
-            {
-                TagListResult syncResult = await tagService.SyncPostTagsAsync(created.Id, tagsCsv, ct).ConfigureAwait(false);
-                return syncResult switch
-                {
-                    IReadOnlyList<Tag> => Results.Redirect("/admin"),
-                    TagValidationException ex => Results.BadRequest(ex.DetailMessage),
-                    TagDependencyException => Results.Problem("Post saved, but failed to sync tags.", statusCode: StatusCodes.Status500InternalServerError),
-                };
-            }
-
-            return MapPostMutationError(result);
+            AdminPostMutationResult result = await adminService.CreatePostWithTagsAsync(ReadPostForm(form), form["tags"].ToString(), ct).ConfigureAwait(false);
+            return MapAdminPostMutation(result);
         });
 
-        adminUi.MapGet("/posts/{id}/edit", async (
-            string id,
-            HttpContext httpContext,
-            IAntiforgery antiforgery,
-            IPostService postService,
-            ITagService tagService,
-            CancellationToken ct) =>
+        adminUi.MapGet("/posts/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, CancellationToken ct) =>
         {
             string subject = httpContext.Items["AdminSubject"] as string ?? "admin";
             AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(httpContext);
-            PostResult result = await postService.GetByIdAsync(id, ct).ConfigureAwait(false);
-
-            if (result.Value is Post post)
-            {
-                TagListResult tagsResult = await tagService.GetForPostAsync(post.Id, ct).ConfigureAwait(false);
-                string tagsCsv = tagsResult switch
-                {
-                    IReadOnlyList<Tag> rows => string.Join(",", rows.Select(static t => t.Name)),
-                    TagValidationException => string.Empty,
-                    TagDependencyException => string.Empty,
-                };
-
-                TagListResult allTagsResult = await tagService.GetAllAsync(ct).ConfigureAwait(false);
-                IReadOnlyList<Tag> allTags = allTagsResult switch
-                {
-                    IReadOnlyList<Tag> rows => rows,
-                    TagValidationException => [],
-                    TagDependencyException => [],
-                };
-
-                return Results.RazorSlice<AdminEditPost, AdminEditPostViewModel>(
-                    new AdminEditPostViewModel(
-                        subject,
-                        tokens.RequestToken ?? string.Empty,
-                        post,
-                        tagsCsv,
-                        allTags,
-                        MarkdownService.RenderToHtml(post.BodyMarkdown)));
-            }
-
+            AdminEditPostResult result = await adminService.GetEditPostAsync(id, subject, tokens.RequestToken ?? string.Empty, ct).ConfigureAwait(false);
             return result switch
             {
-                Post => Results.Redirect("/admin"),
-                PostValidationException ex when ex.IsNotFound => Results.RazorSlice<NotFound, string>("Post not found.", statusCode: StatusCodes.Status404NotFound),
+                AdminEditPostViewModel model => Results.RazorSlice<AdminEditPost, AdminEditPostViewModel>(model),
+                PostValidationException ex when ex.IsNotFound => Results.NotFound(),
                 PostValidationException ex => Results.BadRequest(ex.DetailMessage),
                 PostDependencyException => Results.Problem("Failed to load post.", statusCode: StatusCodes.Status500InternalServerError),
             };
         });
 
-        adminUi.MapPost("/posts/{id}/edit", async (
-            string id,
-            HttpContext httpContext,
-            IAntiforgery antiforgery,
-            IPostService postService,
-            ITagService tagService,
-            CancellationToken ct) =>
+        adminUi.MapPost("/posts/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -291,25 +156,26 @@ internal static class AdminEndpoints
             }
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
-            string tagsCsv = form["tags"].ToString();
-            if (TagService.ValidateTagsCsv(tagsCsv) is { } tagError)
+            AdminPostMutationResult result = await adminService.UpdatePostWithTagsAsync(id, ReadPostForm(form), form["tags"].ToString(), ct).ConfigureAwait(false);
+            return MapAdminPostMutation(result);
+        });
+
+        adminUi.MapPost("/posts/{id}/delete", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, CancellationToken ct) =>
+        {
+            if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
-                return Results.BadRequest(tagError.FormatErrors());
+                return Results.BadRequest("Invalid CSRF token.");
             }
 
-            PostResult result = await postService.UpdateAsync(id, ReadPostForm(form), ct).ConfigureAwait(false);
-            if (result.Value is Post updated)
+            IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
+            DeletePostResult result = await adminService.DeletePostConfirmedAsync(id, form["confirmTitle"].ToString(), ct).ConfigureAwait(false);
+            return result switch
             {
-                TagListResult syncResult = await tagService.SyncPostTagsAsync(updated.Id, tagsCsv, ct).ConfigureAwait(false);
-                return syncResult switch
-                {
-                    IReadOnlyList<Tag> => Results.Redirect("/admin"),
-                    TagValidationException ex => Results.BadRequest(ex.DetailMessage),
-                    TagDependencyException => Results.Problem("Post updated, but failed to sync tags.", statusCode: StatusCodes.Status500InternalServerError),
-                };
-            }
-
-            return MapPostMutationError(result);
+                DeletedResult => Results.Redirect("/admin"),
+                PostValidationException ex when ex.IsNotFound => Results.NotFound(),
+                PostValidationException ex => Results.BadRequest(ex.DetailMessage),
+                PostDependencyException => Results.Problem("Failed to delete post.", statusCode: StatusCodes.Status500InternalServerError),
+            };
         });
 
         adminUi.MapPost("/tags", async (HttpContext httpContext, IAntiforgery antiforgery, ITagService tagService, CancellationToken ct) =>
@@ -321,13 +187,7 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             TagResult result = await tagService.CreateAsync(form["name"].ToString(), ct).ConfigureAwait(false);
-            return result switch
-            {
-                Tag => Results.Redirect("/admin"),
-                TagValidationException ex when ex.IsNotFound => Results.NotFound(),
-                TagValidationException ex => Results.BadRequest(ex.DetailMessage),
-                TagDependencyException => Results.Problem("Failed to create tag.", statusCode: StatusCodes.Status500InternalServerError),
-            };
+            return MapTagMutation(result);
         });
 
         adminUi.MapPost("/tags/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, ITagService tagService, CancellationToken ct) =>
@@ -339,13 +199,7 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             TagResult result = await tagService.UpdateAsync(id, form["name"].ToString(), ct).ConfigureAwait(false);
-            return result switch
-            {
-                Tag => Results.Redirect("/admin"),
-                TagValidationException ex when ex.IsNotFound => Results.NotFound(),
-                TagValidationException ex => Results.BadRequest(ex.DetailMessage),
-                TagDependencyException => Results.Problem("Failed to update tag.", statusCode: StatusCodes.Status500InternalServerError),
-            };
+            return MapTagMutation(result);
         });
 
         adminUi.MapPost("/tags/{id}/delete", async (string id, HttpContext httpContext, IAntiforgery antiforgery, ITagService tagService, CancellationToken ct) =>
@@ -365,37 +219,6 @@ internal static class AdminEndpoints
             };
         });
 
-        adminUi.MapPost("/posts/{id}/delete", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IPostService postService, CancellationToken ct) =>
-        {
-            if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
-            {
-                return Results.BadRequest("Invalid CSRF token.");
-            }
-
-            IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
-            string confirmTitle = form["confirmTitle"].ToString();
-
-            PostResult existingResult = await postService.GetByIdAsync(id, ct).ConfigureAwait(false);
-            if (existingResult.Value is not Post existingPost)
-            {
-                return Results.NotFound();
-            }
-
-            if (!string.Equals(confirmTitle, existingPost.Title, StringComparison.Ordinal))
-            {
-                return Results.BadRequest("Confirmation title did not match the post title.");
-            }
-
-            DeletePostResult result = await postService.DeleteAsync(id, ct).ConfigureAwait(false);
-            return result switch
-            {
-                DeletedResult => Results.Redirect("/admin"),
-                PostValidationException ex when ex.IsNotFound => Results.NotFound(),
-                PostValidationException ex => Results.BadRequest(ex.DetailMessage),
-                PostDependencyException => Results.Problem("Failed to delete post.", statusCode: StatusCodes.Status500InternalServerError),
-            };
-        });
-
         adminUi.MapPost("/projects", async (HttpContext httpContext, IAntiforgery antiforgery, IProjectService projectService, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
@@ -405,22 +228,20 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             ProjectResult result = await projectService.CreateAsync(ReadProjectForm(form), ct).ConfigureAwait(false);
-            return MapProjectMutationError(result);
+            return MapProjectMutation(result);
         });
 
-        adminUi.MapGet("/projects/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IProjectService projectService, CancellationToken ct) =>
+        adminUi.MapGet("/projects/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, CancellationToken ct) =>
         {
-            ProjectResult result = await projectService.GetByIdAsync(id, ct).ConfigureAwait(false);
-            if (result.Value is not Project project)
-            {
-                return MapProjectMutationError(result);
-            }
-
             AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(httpContext);
-            string techTagsCsv = string.Join(", ", ProjectDto.ParseTechTags(project.TechTagsJson));
-            string initialPreview = MarkdownService.RenderToHtml(project.DescriptionMarkdown);
-            return Results.RazorSlice<AdminEditProject, AdminEditProjectViewModel>(
-                new AdminEditProjectViewModel(tokens.RequestToken ?? string.Empty, project, techTagsCsv, initialPreview));
+            AdminEditProjectResult result = await adminService.GetEditProjectAsync(id, tokens.RequestToken ?? string.Empty, ct).ConfigureAwait(false);
+            return result switch
+            {
+                AdminEditProjectViewModel model => Results.RazorSlice<AdminEditProject, AdminEditProjectViewModel>(model),
+                ProjectValidationException ex when ex.IsNotFound => Results.NotFound(),
+                ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),
+                ProjectDependencyException => Results.Problem("Failed to load project.", statusCode: StatusCodes.Status500InternalServerError),
+            };
         });
 
         adminUi.MapPost("/projects/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IProjectService projectService, CancellationToken ct) =>
@@ -432,7 +253,7 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             ProjectResult result = await projectService.UpdateAsync(id, ReadProjectForm(form), ct).ConfigureAwait(false);
-            return MapProjectMutationError(result);
+            return MapProjectMutation(result);
         });
 
         adminUi.MapPost("/projects/{id}/delete", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IProjectService projectService, CancellationToken ct) =>
@@ -530,6 +351,10 @@ internal static class AdminEndpoints
         }).Produces(StatusCodes.Status401Unauthorized);
     }
 
+    private static bool IsHtmxRequest(HttpRequest request) =>
+        request.Headers.TryGetValue("HX-Request", out Microsoft.Extensions.Primitives.StringValues val)
+        && string.Equals(val.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+
     private static async ValueTask<object?> RequireCloudflareAccessAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         IAdminAuthService authService = context.HttpContext.RequestServices.GetRequiredService<IAdminAuthService>();
@@ -592,7 +417,27 @@ internal static class AdminEndpoints
             !string.Equals(form["saveAsDraft"].ToString(), "true", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static IResult MapProjectMutationError(ProjectResult result) =>
+    private static IResult MapAdminPostMutation(AdminPostMutationResult result) =>
+        result switch
+        {
+            Post => Results.Redirect("/admin"),
+            PostValidationException ex when ex.IsNotFound => Results.NotFound(),
+            PostValidationException ex => Results.BadRequest(ex.DetailMessage),
+            TagValidationException ex => Results.BadRequest(ex.DetailMessage),
+            PostDependencyException => Results.Problem("Post operation failed.", statusCode: StatusCodes.Status500InternalServerError),
+            TagDependencyException => Results.Problem("Post saved, but failed to sync tags.", statusCode: StatusCodes.Status500InternalServerError),
+        };
+
+    private static IResult MapTagMutation(TagResult result) =>
+        result switch
+        {
+            Tag => Results.Redirect("/admin"),
+            TagValidationException ex when ex.IsNotFound => Results.NotFound(),
+            TagValidationException ex => Results.BadRequest(ex.DetailMessage),
+            TagDependencyException => Results.Problem("Tag operation failed.", statusCode: StatusCodes.Status500InternalServerError),
+        };
+
+    private static IResult MapProjectMutation(ProjectResult result) =>
         result switch
         {
             Project => Results.Redirect("/admin"),
@@ -600,15 +445,6 @@ internal static class AdminEndpoints
             ProjectValidationException ex when ex.IsConflict => Results.Conflict(ex.DetailMessage),
             ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),
             ProjectDependencyException => Results.Problem("Project operation failed.", statusCode: StatusCodes.Status500InternalServerError),
-        };
-
-    private static IResult MapPostMutationError(PostResult result) =>
-        result switch
-        {
-            Post => Results.Redirect("/admin"),
-            PostValidationException ex when ex.IsNotFound => Results.NotFound(),
-            PostValidationException ex => Results.BadRequest(ex.DetailMessage),
-            PostDependencyException => Results.Problem("Post operation failed.", statusCode: StatusCodes.Status500InternalServerError),
         };
 
     private static bool IsTimeoutException(Exception ex)
