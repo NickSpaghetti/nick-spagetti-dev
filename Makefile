@@ -9,6 +9,8 @@ DOCKERFILE ?= src/NickSpaghetti.Web/Dockerfile
 HOST_ARCH := $(shell uname -m)
 DEFAULT_PLATFORM := $(if $(filter aarch64 arm64,$(HOST_ARCH)),linux/arm64,linux/amd64)
 DOCKER_PLATFORM ?= ${DEFAULT_PLATFORM}
+SKIP_BUILD ?= 0
+BUILD_DEP := $(if $(filter 1 true,$(SKIP_BUILD)),,build)
 
 # Build docker image by spec
 # Parameters:
@@ -60,22 +62,22 @@ test:				## Run unit tests
 test-integration:		## Run Aspire container integration tests
 	@mise exec -- dotnet test --project tests/NickSpaghetti.Web.IntegrationTests
 
-test-perf: build		## Run Native AOT container performance, DB contract, and EXPLAIN gates
+test-perf: ${BUILD_DEP}		## Run Native AOT container performance, DB contract, and EXPLAIN gates
 	@PERF_IMAGE=${IMAGE_FULL_NAME}:local mise exec -- dotnet test --project tests/NickSpaghetti.PerfGates
 
-bench-worst-case: build		## Run 180-post (~5.8 MB Markdown) worst-case stress benchmark (VmHWM + cgroup cpu.stat)
+bench-worst-case: ${BUILD_DEP}	## Run 180-post (~5.8 MB Markdown) worst-case stress benchmark (VmHWM + cgroup cpu.stat)
 	@PERF_IMAGE=${IMAGE_FULL_NAME}:local ./scripts/bench-worst-case.sh
 
-test-contracts: build		## Run Specmatic API contract tests against prod container
+test-contracts: ${BUILD_DEP}	## Run Specmatic API contract tests against prod container
 	@PERF_IMAGE=${IMAGE_FULL_NAME}:local ./scripts/contract-tests.sh
 
 openapi-generate:		## Generate contracts/openapi.yaml from C# endpoints (Debug-only, never in prod)
 	@mise exec -- dotnet build src/NickSpaghetti.Web/NickSpaghetti.Web.csproj -p:GenerateOpenApiSpec=true
 
-test-lighthouse: build		## Run Lighthouse CLI frontend gates against prod container
+test-lighthouse: ${BUILD_DEP}	## Run Lighthouse CLI frontend gates against prod container
 	@PERF_IMAGE=${IMAGE_FULL_NAME}:local ./scripts/lighthouse-gate.sh
 
-test-e2e: build			## Run Playwright E2E user flows and regression suite against prod container
+test-e2e: ${BUILD_DEP}		## Run Playwright E2E user flows and regression suite against prod container
 	@PERF_IMAGE=${IMAGE_FULL_NAME}:local mise exec -- dotnet test --project tests/NickSpaghetti.Web.E2ETests
 
 install-hooks:			## Configure git to use tracked .githooks/ (pre-commit & pre-push)

@@ -11,51 +11,57 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-unit-tests:
-    name: Build & Unit Tests
+  fast-checks:
+    name: Fast Check (${{ matrix.check }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: unit-tests
+            needs_dotnet: true
+            fetch_depth: 1
+          - check: migrations
+            needs_dotnet: true
+            fetch_depth: 0
+          - check: openapi-compat
+            needs_dotnet: false
+            fetch_depth: 0
+          - check: secret-scan
+            needs_dotnet: false
+            needs_mise: true
+            fetch_depth: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - name: Build solution (warnings as errors)
-        run: mise exec -- dotnet build NickSpaghetti.slnx
+          fetch-depth: ${{ matrix.fetch_depth }}
+          persist-credentials: false
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        if: matrix.needs_dotnet || matrix.needs_mise
+
+      - name: Cache NuGet packages
+        if: matrix.needs_dotnet
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build solution & run unit/allocation tests
+        if: matrix.check == 'unit-tests'
+        run: |
+          mise exec -- dotnet build NickSpaghetti.slnx
+          make test
+
       - name: Verify EF Core migrations (sync, append-only order, SQLite apply)
+        if: matrix.check == 'migrations'
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
         run: make check-migrations
-      - name: Run unit & allocation tests
-        run: make test
 
-  integration-tests:
-    name: Aspire Integration Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - name: Run Aspire container integration tests
-        run: make test-integration
-
-  perf-and-db-gates:
-    name: Native AOT Perf & DB Contract Gates
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - name: Run Native AOT container perf, DB contract, and EXPLAIN gates
-        run: make test-perf
-
-  contract-tests:
-    name: Specmatic API Contract Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
       - name: Check OpenAPI backward compatibility on PRs
-        if: github.event_name == 'pull_request'
+        if: matrix.check == 'openapi-compat' && github.event_name == 'pull_request'
         run: |
           if git show "origin/${{ github.base_ref }}:contracts/openapi.json" > /tmp/base-openapi.json 2>/dev/null; then
             docker run --rm \
@@ -63,26 +69,127 @@ jobs:
               -v "$(pwd)/contracts/openapi.json:/head/openapi.json:ro" \
               specmatic/specmatic:2.56.1 compare /base/openapi.json /head/openapi.json
           fi
-      - name: Run Specmatic contract tests against prod container
-        run: make test-contracts
 
-  lighthouse-gate:
-    name: Lighthouse Frontend Gate
+      - name: Scan commits for leaked secrets (gitleaks)
+        if: matrix.check == 'secret-scan'
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            mise exec -- gitleaks git --redact --log-opts="origin/${{ github.base_ref }}..HEAD"
+          else
+            mise exec -- gitleaks git --redact --log-opts="HEAD~1..HEAD"
+          fi
+
+  integration-tests:
+    name: Aspire Integration Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Run Aspire container integration tests
+        run: make test-integration
+
+  build-aot-image:
+    name: Build Native AOT Image (Shared)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build Native AOT prod image with GHA cache
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: src/NickSpaghetti.Web/Dockerfile
+          target: prod
+          load: true
+          tags: ghcr.io/nickspaghetti/nick-spagetti-dev:local
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Save compressed AOT image artifact
+        run: docker save ghcr.io/nickspaghetti/nick-spagetti-dev:local | gzip > /tmp/aot-image.tar.gz
+
+      - name: Upload AOT image artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aot-image
+          path: /tmp/aot-image.tar.gz
+          retention-days: 1
+
+  container-gates:
+    name: Container Gate (${{ matrix.gate }})
+    needs: build-aot-image
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - gate: perf
+            needs_dotnet: true
+            needs_node: false
+          - gate: contracts
+            needs_dotnet: false
+            needs_node: false
+          - gate: lighthouse
+            needs_dotnet: false
+            needs_node: true
+          - gate: e2e
+            needs_dotnet: true
+            needs_node: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download prebuilt AOT image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: aot-image
+          path: /tmp
+
+      - name: Load prebuilt AOT image
+        run: gunzip -c /tmp/aot-image.tar.gz | docker load
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        if: matrix.needs_dotnet
+
+      - name: Cache NuGet packages
+        if: matrix.needs_dotnet
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.needs_node
         with:
           node-version: "22"
-      - name: Run Lighthouse CLI gate against prod container
-        run: make test-lighthouse
 
-  e2e-and-regression:
-    name: Playwright E2E & Regression Suite
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-      - name: Run Playwright E2E user flows & live DOM regression crawler
-        run: make test-e2e
+      - name: Run Native AOT perf, DB contract & EXPLAIN gates
+        if: matrix.gate == 'perf'
+        run: make test-perf SKIP_BUILD=1
+
+      - name: Run Specmatic contract tests against prebuilt container
+        if: matrix.gate == 'contracts'
+        run: make test-contracts SKIP_BUILD=1
+
+      - name: Run Lighthouse CLI gate against prebuilt container
+        if: matrix.gate == 'lighthouse'
+        run: make test-lighthouse SKIP_BUILD=1
+
+      - name: Run Playwright E2E & live DOM regression suite
+        if: matrix.gate == 'e2e'
+        run: make test-e2e SKIP_BUILD=1

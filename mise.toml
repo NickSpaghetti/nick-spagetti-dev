@@ -1,5 +1,6 @@
 [tools]
 dotnet = "11.0.100"
+gitleaks = "8.30.1"
 turso = "1.0.34"
 
 [tasks.dev]
