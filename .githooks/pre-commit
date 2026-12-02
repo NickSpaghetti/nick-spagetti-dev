@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "[pre-commit] Running unit tests and migration check..."
+mise exec -- dotnet test --project tests/NickSpaghetti.Web.UnitTests -v minimal
+make check-migrations
