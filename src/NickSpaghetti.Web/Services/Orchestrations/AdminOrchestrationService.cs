@@ -63,7 +63,7 @@ public sealed class AdminOrchestrationService(
         string? q,
         string? status,
         int? page,
-        string activeTab = "posts",
+        AdminTab activeTab = AdminTab.Posts,
         CancellationToken cancellationToken = default)
     {
         Task<AdminPostsTableViewModel> tableTask = GetPostsTableAsync(csrfToken, q, status, page, cancellationToken).AsTask();

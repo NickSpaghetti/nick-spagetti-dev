@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.Features;
 using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.Dtos;
+using NickSpaghetti.Web.Extensions;
 using NickSpaghetti.Web.Models;
+using NickSpaghetti.Web.Models.Enums;
 using NickSpaghetti.Web.Models.Exceptions;
 using NickSpaghetti.Web.Models.Results;
 using NickSpaghetti.Web.Services;
@@ -39,13 +41,7 @@ internal static class AdminEndpoints
                 return Results.RazorSlice<_AdminPostsTable, AdminPostsTableViewModel>(table);
             }
 
-            string activeTab = tab?.ToLowerInvariant() switch
-            {
-                "projects" => "projects",
-                "tags" => "tags",
-                "backup" => "backup",
-                _ => "posts",
-            };
+            AdminTab activeTab = EnumExtensions.ParseAdminTabOrDefault(tab);
 
             string subject = httpContext.Items[HttpContextItemKeys.AdminSubject] as string ?? "admin";
             AdminViewModel dashboard = await adminService.GetDashboardAsync(subject, csrf, q, status, page, activeTab, ct).ConfigureAwait(false);
@@ -176,7 +172,7 @@ internal static class AdminEndpoints
             }
 
             string fileName = Path.GetFileName(file.FileName);
-            string kind = form["kind"].ToString().Trim().ToLowerInvariant();
+            MarkdownImportKind kind = EnumExtensions.ParseMarkdownImportKindOrDefault(form["kind"].ToString());
             BackupImportPreview preview;
 
             await using Stream fileStream = file.OpenReadStream();
@@ -228,11 +224,11 @@ internal static class AdminEndpoints
             {
                 if (key.StartsWith("projectAction:", StringComparison.Ordinal))
                 {
-                    projectResolutions[key["projectAction:".Length..]] = ParseDuplicateResolution(form[key].ToString());
+                    projectResolutions[key["projectAction:".Length..]] = EnumExtensions.ParseDuplicateResolutionOrDefault(form[key].ToString());
                 }
                 else if (key.StartsWith("postAction:", StringComparison.Ordinal))
                 {
-                    postResolutions[key["postAction:".Length..]] = ParseDuplicateResolution(form[key].ToString());
+                    postResolutions[key["postAction:".Length..]] = EnumExtensions.ParseDuplicateResolutionOrDefault(form[key].ToString());
                 }
             }
 
@@ -570,14 +566,6 @@ internal static class AdminEndpoints
             ProjectValidationException ex when ex.IsConflict => Results.Conflict(ex.DetailMessage),
             ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),
             ProjectDependencyException => Results.Problem("Project operation failed.", statusCode: StatusCodes.Status500InternalServerError),
-        };
-
-    private static DuplicateResolution ParseDuplicateResolution(string value) =>
-        value.Trim().ToLowerInvariant() switch
-        {
-            "overwrite" => DuplicateResolution.OverwriteAsDraft,
-            "copy" => DuplicateResolution.ImportAsCopy,
-            _ => DuplicateResolution.Skip,
         };
 
     private static bool IsTimeoutException(Exception ex)

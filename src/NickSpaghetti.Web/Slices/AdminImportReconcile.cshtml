@@ -169,9 +169,9 @@
                     {
                       <span class="status-badge badge-warn">duplicate</span>
                       <select class="search-input" name="projectAction:@proj.Key" aria-label="Duplicate resolution for @proj.Slug">
-                        <option value="skip" selected>skip (keep existing)</option>
-                        <option value="overwrite">@(proj.ExistingIsPublished ? "overwrite as draft (unpublishes live)" : "overwrite as draft")</option>
-                        <option value="copy">import as copy (draft)</option>
+                        <option value="@DuplicateResolution.Skip.ToFormValue()" selected>skip (keep existing)</option>
+                        <option value="@DuplicateResolution.OverwriteAsDraft.ToFormValue()">@(proj.ExistingIsPublished ? "overwrite as draft (unpublishes live)" : "overwrite as draft")</option>
+                        <option value="@DuplicateResolution.ImportAsCopy.ToFormValue()">import as copy (draft)</option>
                       </select>
                     }
                     else
@@ -259,9 +259,9 @@
                     {
                       <span class="status-badge badge-warn">duplicate</span>
                       <select class="search-input" name="postAction:@post.Key" aria-label="Duplicate resolution for @post.Slug">
-                        <option value="skip" selected>skip (keep existing)</option>
-                        <option value="overwrite">@(post.ExistingIsPublished ? "overwrite as draft (unpublishes live)" : "overwrite as draft")</option>
-                        <option value="copy">import as copy (draft)</option>
+                        <option value="@DuplicateResolution.Skip.ToFormValue()" selected>skip (keep existing)</option>
+                        <option value="@DuplicateResolution.OverwriteAsDraft.ToFormValue()">@(post.ExistingIsPublished ? "overwrite as draft (unpublishes live)" : "overwrite as draft")</option>
+                        <option value="@DuplicateResolution.ImportAsCopy.ToFormValue()">import as copy (draft)</option>
                       </select>
                     }
                     else

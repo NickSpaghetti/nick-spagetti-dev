@@ -11,21 +11,21 @@
   </div>
 
   <nav class="filter-bar admin-tabs" aria-label="Admin sections">
-    <a class="chip @(Model.ActiveTab == "posts" ? "is-active" : "")"
-       href="/admin?tab=posts"
-       aria-current="@(Model.ActiveTab == "posts" ? "page" : null)">posts (@Model.PostsTable.AllCount)</a>
-    <a class="chip @(Model.ActiveTab == "projects" ? "is-active" : "")"
-       href="/admin?tab=projects"
-       aria-current="@(Model.ActiveTab == "projects" ? "page" : null)">projects (@Model.Projects.Count)</a>
-    <a class="chip @(Model.ActiveTab == "tags" ? "is-active" : "")"
-       href="/admin?tab=tags"
-       aria-current="@(Model.ActiveTab == "tags" ? "page" : null)">tags (@Model.Tags.Count)</a>
-    <a class="chip @(Model.ActiveTab == "backup" ? "is-active" : "")"
-       href="/admin?tab=backup"
-       aria-current="@(Model.ActiveTab == "backup" ? "page" : null)">backup</a>
+    <a class="chip @(Model.ActiveTab == AdminTab.Posts ? "is-active" : "")"
+       href="/admin?tab=@AdminTab.Posts.ToQueryValue()"
+       aria-current="@(Model.ActiveTab == AdminTab.Posts ? "page" : null)">posts (@Model.PostsTable.AllCount)</a>
+    <a class="chip @(Model.ActiveTab == AdminTab.Projects ? "is-active" : "")"
+       href="/admin?tab=@AdminTab.Projects.ToQueryValue()"
+       aria-current="@(Model.ActiveTab == AdminTab.Projects ? "page" : null)">projects (@Model.Projects.Count)</a>
+    <a class="chip @(Model.ActiveTab == AdminTab.Tags ? "is-active" : "")"
+       href="/admin?tab=@AdminTab.Tags.ToQueryValue()"
+       aria-current="@(Model.ActiveTab == AdminTab.Tags ? "page" : null)">tags (@Model.Tags.Count)</a>
+    <a class="chip @(Model.ActiveTab == AdminTab.Backup ? "is-active" : "")"
+       href="/admin?tab=@AdminTab.Backup.ToQueryValue()"
+       aria-current="@(Model.ActiveTab == AdminTab.Backup ? "page" : null)">backup</a>
   </nav>
 
-  @if (Model.ActiveTab == "posts")
+  @if (Model.ActiveTab == AdminTab.Posts)
   {
   <div class="admin-card">
     <h2>New Post</h2>
@@ -98,7 +98,7 @@
     </div>
   </div>
   }
-  else if (Model.ActiveTab == "projects")
+  else if (Model.ActiveTab == AdminTab.Projects)
   {
   long nextProjectOrder = Model.Projects.Count == 0 ? 1 : Model.Projects.Max(p => p.FeaturedOrder) + 1;
   <div class="admin-card">
@@ -210,7 +210,7 @@
     }
   </div>
   }
-  else if (Model.ActiveTab == "tags")
+  else if (Model.ActiveTab == AdminTab.Tags)
   {
   <div class="admin-card">
     <h2>New Tag</h2>
@@ -279,7 +279,7 @@
     }
   </div>
   }
-  else if (Model.ActiveTab == "backup")
+  else if (Model.ActiveTab == AdminTab.Backup)
   {
   <div class="admin-card">
     <h2>Export Backup</h2>
@@ -302,9 +302,9 @@
         <div class="filter-bar">
           <input class="search-input" type="file" name="file" accept=".zip,.md" aria-label="Backup zip or markdown file" required />
           <select class="search-input" name="kind" aria-label="Markdown import type">
-            <option value="auto">auto (.zip archive)</option>
-            <option value="post">single .md &rarr; post</option>
-            <option value="project">single .md &rarr; project</option>
+            <option value="@MarkdownImportKind.Auto.ToFormValue()">auto (.zip archive)</option>
+            <option value="@MarkdownImportKind.Post.ToFormValue()">single .md &rarr; post</option>
+            <option value="@MarkdownImportKind.Project.ToFormValue()">single .md &rarr; project</option>
           </select>
           <button type="submit" class="chip is-active">preview &amp; reconcile</button>
         </div>

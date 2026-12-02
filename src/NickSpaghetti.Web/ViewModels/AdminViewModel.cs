@@ -1,4 +1,5 @@
 using NickSpaghetti.Web.Models;
+using NickSpaghetti.Web.Models.Enums;
 
 namespace NickSpaghetti.Web.ViewModels;
 
@@ -8,4 +9,4 @@ public sealed record AdminViewModel(
     AdminPostsTableViewModel PostsTable,
     IReadOnlyList<Project> Projects,
     IReadOnlyList<Tag> Tags,
-    string ActiveTab = "posts");
+    AdminTab ActiveTab = AdminTab.Posts);

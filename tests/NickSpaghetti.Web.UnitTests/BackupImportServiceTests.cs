@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Models;
+using NickSpaghetti.Web.Models.Enums;
 using NickSpaghetti.Web.Services;
 using NickSpaghetti.Web.Services.Orchestrations;
 using NSubstitute;
@@ -174,7 +175,7 @@ public sealed class BackupImportServiceTests
             """;
 
         using MemoryStream ms = new(Encoding.UTF8.GetBytes(md));
-        BackupImportPreview preview = await service.PreviewMarkdownAsync("nick@example.com", ms, "unsafe-post.md", "post", TestContext.Current.CancellationToken);
+        BackupImportPreview preview = await service.PreviewMarkdownAsync("nick@example.com", ms, "unsafe-post.md", MarkdownImportKind.Post, TestContext.Current.CancellationToken);
 
         ImportPostPreview post = Assert.Single(preview.Posts);
         Assert.Equal(ImportItemStatus.Error, post.Status);

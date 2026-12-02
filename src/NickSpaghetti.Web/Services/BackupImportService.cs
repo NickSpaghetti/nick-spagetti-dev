@@ -10,6 +10,7 @@ using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Dtos;
 using NickSpaghetti.Web.Extensions;
 using NickSpaghetti.Web.Models;
+using NickSpaghetti.Web.Models.Enums;
 using NickSpaghetti.Web.Models.Exceptions;
 using NickSpaghetti.Web.Models.Results;
 using NickSpaghetti.Web.Services.Orchestrations;
@@ -256,7 +257,7 @@ public sealed partial class BackupImportService(
         string ownerSubject,
         Stream stream,
         string fileName,
-        string kind,
+        MarkdownImportKind kind,
         CancellationToken cancellationToken = default)
     {
         string importId = NanoId.NewId();
@@ -271,14 +272,14 @@ public sealed partial class BackupImportService(
             await CopyBoundedAsync(stream, buffered, MaxMarkdownFileBytes, cancellationToken).ConfigureAwait(false);
             string content = Encoding.UTF8.GetString(buffered.GetBuffer(), 0, (int)buffered.Length);
 
-            if (string.Equals(kind, "project", StringComparison.OrdinalIgnoreCase))
+            if (kind == MarkdownImportKind.Project)
             {
                 IReadOnlyList<Project> existing = await projectDataAccess.SelectAllForExportAsync(cancellationToken).ConfigureAwait(false);
                 Dictionary<string, Project> existingBySlug = existing.ToDictionary(p => p.Slug, StringComparer.OrdinalIgnoreCase);
                 long nextOrder = existing.Count == 0 ? 1 : existing.Max(p => p.FeaturedOrder) + 1;
                 projects.Add(ParseProjectMarkdown("proj-0", fileName, content, existingBySlug, new HashSet<string>(StringComparer.OrdinalIgnoreCase), nextOrder));
             }
-            else if (string.Equals(kind, "post", StringComparison.OrdinalIgnoreCase))
+            else if (kind == MarkdownImportKind.Post)
             {
                 IReadOnlyList<Post> existing = await postDataAccess.SelectAllAsync(cancellationToken).ConfigureAwait(false);
                 Dictionary<string, Post> existingBySlug = existing.ToDictionary(p => p.Slug, StringComparer.OrdinalIgnoreCase);
