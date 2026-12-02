@@ -9,6 +9,5 @@ public enum NavSection
     Home = 1,
     Projects = 2,
     Devlogs = 3,
-    BeastCoast = 4,
-    About = 5,
+    About = 4,
 }

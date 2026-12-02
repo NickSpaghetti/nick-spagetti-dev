@@ -35,10 +35,12 @@ public static class ApplicationServiceCollectionExtensions
         });
 
         services.AddSingleton<IAdminAuthService, AdminAuthService>();
+        services.AddSingleton<BackupImportStore>();
         services.AddScoped<IPostService, PostService>();
         services.AddScoped<IProjectService, ProjectService>();
         services.AddScoped<ITagService, TagService>();
         services.AddScoped<IPostExportService, PostExportService>();
+        services.AddScoped<IBackupImportService, BackupImportService>();
         services.AddScoped<IMediaService, MediaService>();
         services.AddScoped<ISiteOrchestrationService, SiteOrchestrationService>();
         services.AddScoped<IAdminOrchestrationService, AdminOrchestrationService>();

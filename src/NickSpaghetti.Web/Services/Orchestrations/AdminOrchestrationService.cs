@@ -63,6 +63,7 @@ public sealed class AdminOrchestrationService(
         string? q,
         string? status,
         int? page,
+        string activeTab = "posts",
         CancellationToken cancellationToken = default)
     {
         Task<AdminPostsTableViewModel> tableTask = GetPostsTableAsync(csrfToken, q, status, page, cancellationToken).AsTask();
@@ -88,7 +89,7 @@ public sealed class AdminOrchestrationService(
             TagDependencyException => [],
         };
 
-        return new AdminViewModel(adminSubject, csrfToken, tableModel, projects, tags);
+        return new AdminViewModel(adminSubject, csrfToken, tableModel, projects, tags, activeTab);
     }
 
     public async ValueTask<AdminEditPostResult> GetEditPostAsync(

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Models;
@@ -11,16 +12,29 @@ namespace NickSpaghetti.Web.Services;
 
 public sealed partial class PostExportService(
     IPostDataAccess postDataAccess,
+    IProjectDataAccess projectDataAccess,
     ITagDataAccess tagDataAccess,
     TimeProvider timeProvider,
     ILogger<PostExportService> logger) : IPostExportService
 {
+    public const string BackupSchema = "nickspaghetti.backup";
+    public const int CurrentFormatVersion = 1;
+
     public async ValueTask<ExportResult> ExportPostsZipAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            IReadOnlyList<Post> posts = await postDataAccess.SelectAllAsync(cancellationToken).ConfigureAwait(false);
-            IReadOnlyList<PostTagMapping> allMappings = await tagDataAccess.SelectAllPostTagMappingsAsync(cancellationToken).ConfigureAwait(false);
+            Task<IReadOnlyList<Post>> postsTask = postDataAccess.SelectAllAsync(cancellationToken).AsTask();
+            Task<IReadOnlyList<Project>> projectsTask = projectDataAccess.SelectAllForExportAsync(cancellationToken).AsTask();
+            Task<IReadOnlyList<Tag>> tagsTask = tagDataAccess.SelectAllAsync(cancellationToken).AsTask();
+            Task<IReadOnlyList<PostTagMapping>> mappingsTask = tagDataAccess.SelectAllPostTagMappingsAsync(cancellationToken).AsTask();
+
+            await Task.WhenAll(postsTask, projectsTask, tagsTask, mappingsTask).ConfigureAwait(false);
+
+            IReadOnlyList<Post> posts = await postsTask.ConfigureAwait(false);
+            IReadOnlyList<Project> projects = await projectsTask.ConfigureAwait(false);
+            IReadOnlyList<Tag> tags = await tagsTask.ConfigureAwait(false);
+            IReadOnlyList<PostTagMapping> allMappings = await mappingsTask.ConfigureAwait(false);
 
             Dictionary<string, List<string>> tagsByPost = new(StringComparer.Ordinal);
             foreach (PostTagMapping mapping in allMappings)
@@ -34,24 +48,73 @@ public sealed partial class PostExportService(
                 list.Add(mapping.TagName);
             }
 
+            DateTimeOffset exportedAtUtc = timeProvider.GetUtcNow();
+            string exportedAtIso = exportedAtUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+
             using MemoryStream ms = new();
             using (ZipArchive archive = new(ms, ZipArchiveMode.Create, leaveOpen: true))
             {
+                ZipArchiveEntry manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
+                await using (Stream manifestStream = manifestEntry.Open())
+                await using (Utf8JsonWriter manifestWriter = new(manifestStream, new JsonWriterOptions { Indented = true }))
+                {
+                    manifestWriter.WriteStartObject();
+                    manifestWriter.WriteString("schema", BackupSchema);
+                    manifestWriter.WriteNumber("formatVersion", CurrentFormatVersion);
+                    manifestWriter.WriteString("exportedAt", exportedAtIso);
+                    manifestWriter.WriteStartObject("counts");
+                    manifestWriter.WriteNumber("posts", posts.Count);
+                    manifestWriter.WriteNumber("projects", projects.Count);
+                    manifestWriter.WriteNumber("tags", tags.Count);
+                    manifestWriter.WriteEndObject();
+                    manifestWriter.WriteEndObject();
+                    await manifestWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 foreach (Post post in posts)
                 {
                     IReadOnlyList<string> tagNames = tagsByPost.TryGetValue(post.Id, out List<string>? found) ? found : [];
                     string folder = post.IsPublished == 1 ? "published" : "drafts";
-                    string entryPath = $"{folder}/{post.Slug}.md";
+                    string entryPath = $"posts/{folder}/{post.Slug}.md";
 
                     ZipArchiveEntry entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
                     await using Stream entryStream = entry.Open();
                     await using StreamWriter writer = new(entryStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                    await writer.WriteAsync(BuildMarkdownDocument(post, tagNames)).ConfigureAwait(false);
+                    await writer.WriteAsync(BuildPostMarkdown(post, tagNames)).ConfigureAwait(false);
                 }
+
+                foreach (Project project in projects)
+                {
+                    string folder = project.IsPublished == 1 ? "published" : "drafts";
+                    string entryPath = $"projects/{folder}/{project.Slug}.md";
+
+                    ZipArchiveEntry entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
+                    await using Stream entryStream = entry.Open();
+                    await using StreamWriter writer = new(entryStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                    await writer.WriteAsync(BuildProjectMarkdown(project)).ConfigureAwait(false);
+                }
+
+                ZipArchiveEntry tagsEntry = archive.CreateEntry("tags.json", CompressionLevel.Optimal);
+                await using Stream tagsStream = tagsEntry.Open();
+                await using Utf8JsonWriter jsonWriter = new(tagsStream, new JsonWriterOptions { Indented = true });
+                jsonWriter.WriteStartArray();
+                foreach (Tag tag in tags)
+                {
+                    jsonWriter.WriteStartObject();
+                    jsonWriter.WriteString("id", tag.Id);
+                    jsonWriter.WriteString("name", tag.Name);
+                    jsonWriter.WriteString("slug", tag.Slug);
+                    jsonWriter.WriteString("createdAt", tag.CreatedAt);
+                    jsonWriter.WriteString("updatedAt", tag.UpdatedAt);
+                    jsonWriter.WriteEndObject();
+                }
+
+                jsonWriter.WriteEndArray();
+                await jsonWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            string dateStamp = timeProvider.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            return new ExportResult(new ExportedZip(ms.ToArray(), $"nick-spaghetti-posts-{dateStamp}.zip"));
+            string timestamp = exportedAtUtc.ToString("yyyy-MM-ddTHH-mm-ssZ", CultureInfo.InvariantCulture);
+            return new ExportResult(new ExportedZip(ms.ToArray(), $"nick-spaghetti-backup-{timestamp}.zip"));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -60,9 +123,10 @@ public sealed partial class PostExportService(
         }
     }
 
-    private static string BuildMarkdownDocument(Post post, IReadOnlyList<string> tagNames)
+    private static string BuildPostMarkdown(Post post, IReadOnlyList<string> tagNames)
     {
-        StringBuilder sb = new(post.BodyMarkdown.Length + 256);
+        string body = post.BodyMarkdown ?? string.Empty;
+        StringBuilder sb = new(body.Length + 256);
         sb.AppendLine("---");
         sb.AppendLine(CultureInfo.InvariantCulture, $"id: {QuoteYaml(post.Id)}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"slug: {QuoteYaml(post.Slug)}");
@@ -70,6 +134,11 @@ public sealed partial class PostExportService(
         sb.AppendLine(CultureInfo.InvariantCulture, $"summary: {QuoteYaml(post.Summary)}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"category: {QuoteYaml(post.Category)}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"status: {(post.IsPublished == 1 ? "published" : "draft")}");
+
+        if (!string.IsNullOrWhiteSpace(post.CoverImageUrl))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"cover_image_url: {QuoteYaml(post.CoverImageUrl)}");
+        }
 
         if (!string.IsNullOrWhiteSpace(post.PublishedAt))
         {
@@ -97,8 +166,54 @@ public sealed partial class PostExportService(
 
         sb.AppendLine("---");
         sb.AppendLine();
-        sb.Append(post.BodyMarkdown);
-        if (!post.BodyMarkdown.EndsWith('\n'))
+        sb.Append(body);
+        if (!body.EndsWith('\n'))
+        {
+            sb.AppendLine();
+        }
+
+        return sb.ToString();
+    }
+
+    private static string BuildProjectMarkdown(Project project)
+    {
+        string description = project.DescriptionMarkdown ?? string.Empty;
+        StringBuilder sb = new(description.Length + 256);
+        sb.AppendLine("---");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"id: {QuoteYaml(project.Id)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"slug: {QuoteYaml(project.Slug)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"name: {QuoteYaml(project.Name)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"tagline: {QuoteYaml(project.Tagline)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"category: {QuoteYaml(project.Category)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"featured_order: {project.FeaturedOrder}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"status: {(project.IsPublished == 1 ? "published" : "draft")}");
+
+        if (!string.IsNullOrWhiteSpace(project.RepoUrl))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"repo_url: {QuoteYaml(project.RepoUrl)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(project.LiveUrl))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"live_url: {QuoteYaml(project.LiveUrl)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(project.CoverImageUrl))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"cover_image_url: {QuoteYaml(project.CoverImageUrl)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(project.TechTagsJson))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"tech_tags_json: {QuoteYaml(project.TechTagsJson)}");
+        }
+
+        sb.AppendLine(CultureInfo.InvariantCulture, $"created_at: {QuoteYaml(project.CreatedAt)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"updated_at: {QuoteYaml(project.UpdatedAt)}");
+        sb.AppendLine("---");
+        sb.AppendLine();
+        sb.Append(description);
+        if (!description.EndsWith('\n'))
         {
             sb.AppendLine();
         }
@@ -108,10 +223,14 @@ public sealed partial class PostExportService(
 
     private static string QuoteYaml(string value)
     {
-        string escaped = value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+        string escaped = value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace("\r", "\\r", StringComparison.Ordinal)
+            .Replace("\n", "\\n", StringComparison.Ordinal);
         return $"\"{escaped}\"";
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to build posts export zip archive")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to build full backup export zip archive")]
     private static partial void LogExportFailed(ILogger logger, Exception exception);
 }

@@ -1,0 +1,88 @@
+@inherits RazorSlice<AdminImportResultViewModel>
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+@{
+  BackupImportApplyResult r = Model.Result;
+}
+
+<section class="section">
+  <div class="section-header">
+    <h1>@(!string.IsNullOrWhiteSpace(r.FatalError) ? "Import Failed" : r.Errors.Count > 0 ? "Import Completed with Errors" : "Import Complete")</h1>
+    <span class="post-cat">@Model.AdminSubject</span>
+  </div>
+
+  @if (!string.IsNullOrWhiteSpace(r.FatalError))
+  {
+    <div class="import-errors" role="alert">
+      <h2>Import Failed</h2>
+      <p>@r.FatalError</p>
+    </div>
+  }
+  else
+  {
+    <div class="admin-card">
+      <h2>Summary</h2>
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Created (Draft)</th>
+              <th>Overwritten (Draft)</th>
+              <th>Skipped / Reused</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Posts</td>
+              <td>@r.PostsCreated</td>
+              <td>@r.PostsOverwritten</td>
+              <td>@r.PostsSkipped</td>
+            </tr>
+            <tr>
+              <td>Projects</td>
+              <td>@r.ProjectsCreated</td>
+              <td>@r.ProjectsOverwritten</td>
+              <td>@r.ProjectsSkipped</td>
+            </tr>
+            <tr>
+              <td>Tags</td>
+              <td>@r.TagsCreated</td>
+              <td>&mdash;</td>
+              <td>@r.TagsReused</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  @if (r.Errors.Count > 0)
+  {
+    <div class="import-errors" role="alert">
+      <h2>Item Errors (@r.Errors.Count)</h2>
+      <ul class="import-error-list">
+        @foreach (string err in r.Errors)
+        {
+          <li>@err</li>
+        }
+      </ul>
+    </div>
+  }
+
+  <div class="admin-export-bar">
+    <div class="admin-actions">
+      <a class="chip is-active" href="/admin?tab=posts&amp;status=draft">review draft posts</a>
+      <a class="chip" href="/admin?tab=projects">review projects</a>
+      <a class="chip" href="/admin?tab=tags">review tags</a>
+      <a class="chip" href="/admin?tab=backup">back to backup</a>
+    </div>
+  </div>
+</section>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        "Import Summary — Admin",
+        "Backup import results summary.",
+        NavSection.None);
+}

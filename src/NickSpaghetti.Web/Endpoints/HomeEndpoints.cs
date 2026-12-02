@@ -13,7 +13,7 @@ namespace NickSpaghetti.Web.Endpoints;
 
 internal static class HomeEndpoints
 {
-    private const string PublicEdgeCacheControl = "public, max-age=0, s-maxage=300";
+    private const string PublicEdgeCacheControl = "public, max-age=0, s-maxage=300, stale-while-revalidate=86400, stale-if-error=86400";
 
     private static bool IsHtmxRequest(HttpRequest request) =>
         request.Headers.TryGetValue(HttpHeaderNames.HxRequest, out Microsoft.Extensions.Primitives.StringValues val)

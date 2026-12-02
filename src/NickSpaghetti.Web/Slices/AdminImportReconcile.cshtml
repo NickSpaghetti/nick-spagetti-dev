@@ -1,0 +1,305 @@
+@inherits RazorSlice<AdminImportReconcileViewModel>
+@implements IUsesLayout<_Layout, LayoutViewModel>
+
+@{
+  BackupImportPreview p = Model.Preview;
+}
+
+<section class="section">
+  <div class="section-header">
+    <h1>Reconcile Import</h1>
+    <span class="post-cat">@p.FileName</span>
+  </div>
+
+  @if (p.Manifest is not null)
+  {
+    <div class="import-banner">
+      <strong>Backup v@p.Manifest.FormatVersion</strong>
+      &middot; exported <code>@p.Manifest.ExportedAt</code>
+      &middot; @p.Manifest.PostsCount posts, @p.Manifest.ProjectsCount projects, @p.Manifest.TagsCount tags
+    </div>
+  }
+
+  <div class="filter-bar admin-tabs">
+    <span class="status-badge badge-ok">@p.NewCount new</span>
+    <span class="status-badge badge-warn">@p.DuplicateCount duplicates</span>
+    <span class="status-badge badge-err">@p.ErrorCount errors</span>
+  </div>
+
+  <div class="import-banner">
+    <strong>Draft safety:</strong> Every imported or overwritten post and project will be saved as a <strong>draft</strong> (overwriting a published item unpublishes it until you re-publish).
+  </div>
+
+  @if (p.GlobalErrors.Count > 0)
+  {
+    <div class="import-errors" role="alert">
+      <h2>Archive Errors</h2>
+      <ul class="import-error-list">
+        @foreach (string err in p.GlobalErrors)
+        {
+          <li>@err</li>
+        }
+      </ul>
+    </div>
+  }
+
+  <form method="post" action="/admin/import/apply">
+    <input type="hidden" name="__RequestVerificationToken" value="@Model.CsrfToken" />
+    <input type="hidden" name="importId" value="@p.ImportId" />
+
+    @if (p.Tags.Count > 0)
+    {
+      <div class="admin-posts-section">
+        <div class="section-header admin-posts-header">
+          <h2>Tags (@p.Tags.Count)</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Include</th>
+                <th>Tag</th>
+                <th>Slug</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (ImportTagPreview tag in p.Tags)
+              {
+                <tr>
+                  <td>
+                    @if (tag.Status == ImportItemStatus.New)
+                    {
+                      <input type="checkbox" name="includeTag" value="@tag.Slug" checked aria-label="Include tag @tag.Name" />
+                    }
+                    else
+                    {
+                      <span class="post-date">&mdash;</span>
+                    }
+                  </td>
+                  <td>@tag.Name</td>
+                  <td class="post-date">@tag.Slug</td>
+                  <td>
+                    @if (tag.Status == ImportItemStatus.New)
+                    {
+                      <span class="status-badge badge-ok">new</span>
+                    }
+                    else if (tag.Status == ImportItemStatus.Duplicate)
+                    {
+                      <span class="post-date">already exists (will reuse)</span>
+                    }
+                    else
+                    {
+                      <span class="status-badge badge-err">error</span>
+                      <ul class="import-error-list">
+                        @foreach (string err in tag.Errors)
+                        {
+                          <li>@err</li>
+                        }
+                      </ul>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
+    @if (p.Projects.Count > 0)
+    {
+      <div class="admin-posts-section">
+        <div class="section-header admin-posts-header">
+          <h2>Projects (@p.Projects.Count)</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Source / Incoming</th>
+                <th>Category</th>
+                <th>Status / Reconcile</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (ImportProjectPreview proj in p.Projects)
+              {
+                <tr>
+                  <td>
+                    <strong>@(string.IsNullOrWhiteSpace(proj.Name) ? proj.SourcePath : proj.Name)</strong>
+                    <div class="post-date">@proj.SourcePath &middot; slug: @proj.Slug</div>
+                    @if (proj.Status == ImportItemStatus.Duplicate)
+                    {
+                      <div class="import-diff">
+                        Existing: <strong>@proj.ExistingName</strong> (@(proj.ExistingIsPublished ? "published" : "draft"), updated @proj.ExistingUpdatedAt)
+                      </div>
+                      <details class="import-diff-details">
+                        <summary>view diff (@proj.MetadataDiffs.Count field@(proj.MetadataDiffs.Count == 1 ? "" : "s"), @proj.BodyDiff.Count(d => d.Prefix != ' ') body line@(proj.BodyDiff.Count(d => d.Prefix != ' ') == 1 ? "" : "s"))</summary>
+                        @if (proj.MetadataDiffs.Count == 0 && proj.BodyDiff.Count == 0)
+                        {
+                          <div class="post-date">Identical content.</div>
+                        }
+                        else
+                        {
+                          @foreach (ImportFieldDiff d in proj.MetadataDiffs)
+                          {
+                            <div class="diff-field"><strong>@d.Field:</strong> <span class="diff-del">@d.ExistingValue</span> &rarr; <span class="diff-add">@d.IncomingValue</span></div>
+                          }
+                          @if (proj.BodyDiff.Count > 0)
+                          {
+                            <pre class="diff-pre">@foreach (ImportDiffLine line in proj.BodyDiff){<span class="@(line.Prefix == '+' ? "diff-add" : line.Prefix == '-' ? "diff-del" : "")">@line.Prefix @line.Text
+</span>}</pre>
+                          }
+                        }
+                      </details>
+                    }
+                  </td>
+                  <td class="post-cat">@proj.Category</td>
+                  <td>
+                    @if (proj.Status == ImportItemStatus.New)
+                    {
+                      <span class="status-badge badge-ok">new</span>
+                      <label class="reconcile-check">
+                        <input type="checkbox" name="includeProject" value="@proj.Key" checked />
+                        import as draft
+                      </label>
+                    }
+                    else if (proj.Status == ImportItemStatus.Duplicate)
+                    {
+                      <span class="status-badge badge-warn">duplicate</span>
+                      <select class="search-input" name="projectAction:@proj.Key" aria-label="Duplicate resolution for @proj.Slug">
+                        <option value="skip" selected>skip (keep existing)</option>
+                        <option value="overwrite">@(proj.ExistingIsPublished ? "overwrite as draft (unpublishes live)" : "overwrite as draft")</option>
+                        <option value="copy">import as copy (draft)</option>
+                      </select>
+                    }
+                    else
+                    {
+                      <span class="status-badge badge-err">error</span>
+                      <ul class="import-error-list">
+                        @foreach (string err in proj.Errors)
+                        {
+                          <li>@err</li>
+                        }
+                      </ul>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
+    @if (p.Posts.Count > 0)
+    {
+      <div class="admin-posts-section">
+        <div class="section-header admin-posts-header">
+          <h2>Posts (@p.Posts.Count)</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Source / Incoming</th>
+                <th>Category</th>
+                <th>Status / Reconcile</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (ImportPostPreview post in p.Posts)
+              {
+                <tr>
+                  <td>
+                    <strong>@(string.IsNullOrWhiteSpace(post.Title) ? post.SourcePath : post.Title)</strong>
+                    <div class="post-date">@post.SourcePath &middot; slug: @post.Slug</div>
+                    @if (post.Tags.Count > 0)
+                    {
+                      <div class="post-date">tags: @string.Join(", ", post.Tags)</div>
+                    }
+                    @if (post.Status == ImportItemStatus.Duplicate)
+                    {
+                      <div class="import-diff">
+                        Existing: <strong>@post.ExistingTitle</strong> (@(post.ExistingIsPublished ? "published" : "draft"), updated @post.ExistingUpdatedAt)
+                      </div>
+                      <details class="import-diff-details">
+                        <summary>view diff (@post.MetadataDiffs.Count field@(post.MetadataDiffs.Count == 1 ? "" : "s"), @post.BodyDiff.Count(d => d.Prefix != ' ') body line@(post.BodyDiff.Count(d => d.Prefix != ' ') == 1 ? "" : "s"))</summary>
+                        @if (post.MetadataDiffs.Count == 0 && post.BodyDiff.Count == 0)
+                        {
+                          <div class="post-date">Identical content.</div>
+                        }
+                        else
+                        {
+                          @foreach (ImportFieldDiff d in post.MetadataDiffs)
+                          {
+                            <div class="diff-field"><strong>@d.Field:</strong> <span class="diff-del">@d.ExistingValue</span> &rarr; <span class="diff-add">@d.IncomingValue</span></div>
+                          }
+                          @if (post.BodyDiff.Count > 0)
+                          {
+                            <pre class="diff-pre">@foreach (ImportDiffLine line in post.BodyDiff){<span class="@(line.Prefix == '+' ? "diff-add" : line.Prefix == '-' ? "diff-del" : "")">@line.Prefix @line.Text
+</span>}</pre>
+                          }
+                        }
+                      </details>
+                    }
+                  </td>
+                  <td class="post-cat">@post.Category</td>
+                  <td>
+                    @if (post.Status == ImportItemStatus.New)
+                    {
+                      <span class="status-badge badge-ok">new</span>
+                      <label class="reconcile-check">
+                        <input type="checkbox" name="includePost" value="@post.Key" checked />
+                        import as draft
+                      </label>
+                    }
+                    else if (post.Status == ImportItemStatus.Duplicate)
+                    {
+                      <span class="status-badge badge-warn">duplicate</span>
+                      <select class="search-input" name="postAction:@post.Key" aria-label="Duplicate resolution for @post.Slug">
+                        <option value="skip" selected>skip (keep existing)</option>
+                        <option value="overwrite">@(post.ExistingIsPublished ? "overwrite as draft (unpublishes live)" : "overwrite as draft")</option>
+                        <option value="copy">import as copy (draft)</option>
+                      </select>
+                    }
+                    else
+                    {
+                      <span class="status-badge badge-err">error</span>
+                      <ul class="import-error-list">
+                        @foreach (string err in post.Errors)
+                        {
+                          <li>@err</li>
+                        }
+                      </ul>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
+    <div class="admin-export-bar">
+      <a class="chip" href="/admin?tab=backup">&larr; cancel</a>
+      @if (p.GlobalErrors.Count == 0 && p.HasActionableItems)
+      {
+        <button type="submit" class="chip is-active">apply import (as drafts)</button>
+      }
+      else
+      {
+        <span class="post-date">Fix errors above before importing.</span>
+      }
+    </div>
+  </form>
+</section>
+
+@functions {
+    public LayoutViewModel LayoutModel => new(
+        "Reconcile Import — Admin",
+        "Review and reconcile backup items before importing as drafts.",
+        NavSection.None);
+}

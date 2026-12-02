@@ -3,9 +3,12 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
+    <!-- NSubstitute .Returns(...) on ValueTask methods and DidNotReceiveWithAnyArgs() trigger CA2012/xUnit1051 -->
+    <NoWarn>$(NoWarn);CA2012;xUnit1051</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="NSubstitute" />
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 

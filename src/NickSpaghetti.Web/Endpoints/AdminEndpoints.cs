@@ -25,6 +25,7 @@ internal static class AdminEndpoints
             string? q,
             string? status,
             int? page,
+            string? tab,
             IAntiforgery antiforgery,
             IAdminOrchestrationService adminService,
             CancellationToken ct) =>
@@ -38,8 +39,16 @@ internal static class AdminEndpoints
                 return Results.RazorSlice<_AdminPostsTable, AdminPostsTableViewModel>(table);
             }
 
+            string activeTab = tab?.ToLowerInvariant() switch
+            {
+                "projects" => "projects",
+                "tags" => "tags",
+                "backup" => "backup",
+                _ => "posts",
+            };
+
             string subject = httpContext.Items[HttpContextItemKeys.AdminSubject] as string ?? "admin";
-            AdminViewModel dashboard = await adminService.GetDashboardAsync(subject, csrf, q, status, page, ct).ConfigureAwait(false);
+            AdminViewModel dashboard = await adminService.GetDashboardAsync(subject, csrf, q, status, page, activeTab, ct).ConfigureAwait(false);
             return Results.RazorSlice<Admin, AdminViewModel>(dashboard);
         });
 
@@ -111,14 +120,128 @@ internal static class AdminEndpoints
             }
         });
 
-        adminUi.MapGet("/posts/export", async (IPostExportService exportService, CancellationToken ct) =>
+        adminUi.MapGet("/export", async (HttpResponse response, IPostExportService exportService, CancellationToken ct) =>
         {
+            response.Headers.CacheControl = "private, no-store";
             ExportResult result = await exportService.ExportPostsZipAsync(ct).ConfigureAwait(false);
             return result switch
             {
                 ExportedZip zip => Results.File(zip.Bytes, "application/zip", zip.FileName),
-                PostDependencyException => Results.Problem("Failed to export posts archive.", statusCode: StatusCodes.Status500InternalServerError),
+                PostDependencyException => Results.Problem("Failed to export backup archive.", statusCode: StatusCodes.Status500InternalServerError),
             };
+        });
+
+        adminUi.MapPost("/import/preview", async (
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            IBackupImportService importService,
+            CancellationToken ct) =>
+        {
+            string subject = httpContext.Items[HttpContextItemKeys.AdminSubject] as string ?? "admin";
+
+            if (httpContext.Request.ContentLength is > BackupImportService.MaxUploadBytes + (64 * 1024))
+            {
+                AntiforgeryTokenSet errTokens = antiforgery.GetAndStoreTokens(httpContext);
+                BackupImportPreview tooLarge = new(
+                    NanoId.NewId(),
+                    "(upload too large)",
+                    null,
+                    [$"Uploaded file exceeds the maximum allowed size of {BackupImportService.MaxUploadBytes / (1024 * 1024)} MB."],
+                    [], [], []);
+                return Results.RazorSlice<AdminImportReconcile, AdminImportReconcileViewModel>(
+                    new AdminImportReconcileViewModel(subject, errTokens.RequestToken ?? string.Empty, tooLarge));
+            }
+
+            IHttpMaxRequestBodySizeFeature? bodySizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+            if (bodySizeFeature is { IsReadOnly: false })
+            {
+                bodySizeFeature.MaxRequestBodySize = BackupImportService.MaxUploadBytes + (64 * 1024);
+            }
+
+            if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
+            {
+                return Results.BadRequest("Invalid CSRF token.");
+            }
+
+            if (!httpContext.Request.HasFormContentType)
+            {
+                return Results.BadRequest("Multipart form upload is required.");
+            }
+
+            IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
+            IFormFile? file = form.Files.GetFile("file");
+            if (file is null || file.Length == 0)
+            {
+                return Results.BadRequest("Please select a .zip or .md file to import.");
+            }
+
+            string fileName = Path.GetFileName(file.FileName);
+            string kind = form["kind"].ToString().Trim().ToLowerInvariant();
+            BackupImportPreview preview;
+
+            await using Stream fileStream = file.OpenReadStream();
+            if (fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                preview = await importService.PreviewZipAsync(subject, fileStream, fileName, ct).ConfigureAwait(false);
+            }
+            else if (fileName.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            {
+                preview = await importService.PreviewMarkdownAsync(subject, fileStream, fileName, kind, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                preview = new BackupImportPreview(
+                    NanoId.NewId(),
+                    fileName,
+                    null,
+                    [$"Unsupported file extension for '{fileName}'. Upload a .zip backup or a .md file."],
+                    [], [], []);
+            }
+
+            AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(httpContext);
+            return Results.RazorSlice<AdminImportReconcile, AdminImportReconcileViewModel>(
+                new AdminImportReconcileViewModel(subject, tokens.RequestToken ?? string.Empty, preview));
+        });
+
+        adminUi.MapPost("/import/apply", async (
+            HttpContext httpContext,
+            IAntiforgery antiforgery,
+            IBackupImportService importService,
+            CancellationToken ct) =>
+        {
+            if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
+            {
+                return Results.BadRequest("Invalid CSRF token.");
+            }
+
+            IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
+            string importId = form["importId"].ToString().Trim();
+
+            HashSet<string> selectedTags = new(form["includeTag"].Select(v => v ?? string.Empty).Where(v => !string.IsNullOrEmpty(v)), StringComparer.OrdinalIgnoreCase);
+            HashSet<string> selectedProjects = new(form["includeProject"].Select(v => v ?? string.Empty).Where(v => !string.IsNullOrEmpty(v)), StringComparer.Ordinal);
+            HashSet<string> selectedPosts = new(form["includePost"].Select(v => v ?? string.Empty).Where(v => !string.IsNullOrEmpty(v)), StringComparer.Ordinal);
+
+            Dictionary<string, DuplicateResolution> projectResolutions = new(StringComparer.Ordinal);
+            Dictionary<string, DuplicateResolution> postResolutions = new(StringComparer.Ordinal);
+
+            foreach (string key in form.Keys)
+            {
+                if (key.StartsWith("projectAction:", StringComparison.Ordinal))
+                {
+                    projectResolutions[key["projectAction:".Length..]] = ParseDuplicateResolution(form[key].ToString());
+                }
+                else if (key.StartsWith("postAction:", StringComparison.Ordinal))
+                {
+                    postResolutions[key["postAction:".Length..]] = ParseDuplicateResolution(form[key].ToString());
+                }
+            }
+
+            string subject = httpContext.Items[HttpContextItemKeys.AdminSubject] as string ?? "admin";
+            ImportApplySelection selection = new(selectedTags, selectedProjects, projectResolutions, selectedPosts, postResolutions);
+            BackupImportApplyResult result = await importService.ApplyAsync(subject, importId, selection, ct).ConfigureAwait(false);
+
+            return Results.RazorSlice<AdminImportResult, AdminImportResultViewModel>(
+                new AdminImportResultViewModel(subject, result));
         });
 
         adminUi.MapPost("/posts", async (HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, CancellationToken ct) =>
@@ -211,7 +334,7 @@ internal static class AdminEndpoints
             DeleteTagResult result = await tagService.DeleteAsync(id, ct).ConfigureAwait(false);
             return result switch
             {
-                DeletedResult => Results.Redirect("/admin"),
+                DeletedResult => Results.Redirect("/admin?tab=tags"),
                 TagValidationException ex when ex.IsNotFound => Results.NotFound(),
                 TagValidationException ex => Results.BadRequest(ex.DetailMessage),
                 TagDependencyException => Results.Problem("Failed to delete tag.", statusCode: StatusCodes.Status500InternalServerError),
@@ -265,7 +388,7 @@ internal static class AdminEndpoints
             DeleteProjectResult result = await projectService.DeleteAsync(id, ct).ConfigureAwait(false);
             return result switch
             {
-                DeletedResult => Results.Redirect("/admin"),
+                DeletedResult => Results.Redirect("/admin?tab=projects"),
                 ProjectValidationException ex when ex.IsNotFound => Results.NotFound(),
                 ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),
                 ProjectDependencyException => Results.Problem("Failed to delete project.", statusCode: StatusCodes.Status500InternalServerError),
@@ -433,7 +556,7 @@ internal static class AdminEndpoints
     private static IResult MapTagMutation(TagResult result) =>
         result switch
         {
-            Tag => Results.Redirect("/admin"),
+            Tag => Results.Redirect("/admin?tab=tags"),
             TagValidationException ex when ex.IsNotFound => Results.NotFound(),
             TagValidationException ex => Results.BadRequest(ex.DetailMessage),
             TagDependencyException => Results.Problem("Tag operation failed.", statusCode: StatusCodes.Status500InternalServerError),
@@ -442,11 +565,19 @@ internal static class AdminEndpoints
     private static IResult MapProjectMutation(ProjectResult result) =>
         result switch
         {
-            Project => Results.Redirect("/admin"),
+            Project => Results.Redirect("/admin?tab=projects"),
             ProjectValidationException ex when ex.IsNotFound => Results.NotFound(),
             ProjectValidationException ex when ex.IsConflict => Results.Conflict(ex.DetailMessage),
             ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),
             ProjectDependencyException => Results.Problem("Project operation failed.", statusCode: StatusCodes.Status500InternalServerError),
+        };
+
+    private static DuplicateResolution ParseDuplicateResolution(string value) =>
+        value.Trim().ToLowerInvariant() switch
+        {
+            "overwrite" => DuplicateResolution.OverwriteAsDraft,
+            "copy" => DuplicateResolution.ImportAsCopy,
+            _ => DuplicateResolution.Skip,
         };
 
     private static bool IsTimeoutException(Exception ex)

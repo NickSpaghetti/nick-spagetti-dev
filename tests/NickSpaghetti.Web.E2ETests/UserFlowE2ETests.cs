@@ -137,22 +137,24 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
         await using IBrowserContext _ = context;
 
         await page.GotoAsync($"{fixture.BaseUrl}/admin");
+        await page.Locator("nav.admin-tabs a[href='/admin?tab=tags']").ClickAsync();
+        await page.WaitForURLAsync("**/admin?tab=tags");
 
         // Create standard tag
         await page.Locator("form[action='/admin/tags'] input[name='name']").FillAsync("esp32");
         await page.Locator("form[action='/admin/tags'] button[type='submit']").ClickAsync();
-        await page.WaitForURLAsync("**/admin");
+        await page.WaitForURLAsync("**/admin?tab=tags");
 
         ILocator tagRow = page.Locator("tr", new PageLocatorOptions { HasTextString = "esp32" });
         await tagRow.Locator("input[name='name']").FillAsync("esp32-s3");
         await tagRow.Locator("button", new LocatorLocatorOptions { HasTextString = "save" }).ClickAsync();
-        await page.WaitForURLAsync("**/admin");
+        await page.WaitForURLAsync("**/admin?tab=tags");
 
         ILocator renamedRow = page.Locator("tr", new PageLocatorOptions { HasTextString = "esp32-s3" });
         Assert.Equal(1, await renamedRow.CountAsync());
 
         await renamedRow.Locator("button", new LocatorLocatorOptions { HasTextString = "delete" }).ClickAsync();
-        await page.WaitForURLAsync("**/admin");
+        await page.WaitForURLAsync("**/admin?tab=tags");
         Assert.Equal(0, await page.Locator("tr", new PageLocatorOptions { HasTextString = "esp32-s3" }).CountAsync());
     }
 }

@@ -4,6 +4,7 @@ using NickSpaghetti.Web.Models;
 using NickSpaghetti.Web.Models.Exceptions;
 using NickSpaghetti.Web.Models.Results;
 using NickSpaghetti.Web.Services;
+using NSubstitute;
 using Xunit;
 
 namespace NickSpaghetti.Web.UnitTests;
@@ -15,80 +16,68 @@ public sealed class MediaServiceTests
     private static readonly byte[] ValidWebpBytes = [(byte)'R', (byte)'I', (byte)'F', (byte)'F', 0, 0, 0, 0, (byte)'W', (byte)'E', (byte)'B', (byte)'P'];
     private static readonly byte[] ValidGifBytes = [(byte)'G', (byte)'I', (byte)'F', (byte)'8', (byte)'9', (byte)'a', 0x01, 0x00];
 
-    [Fact]
-    public async Task UploadImageAsync_ValidPng_UploadsAndReturnsMarkdownSnippet()
+    [Theory]
+    [MemberData(nameof(SupportedImagePayloads))]
+    public async Task UploadImageAsync_SupportedImage_UploadsWithDetectedContentTypeAndSanitizedMarkdown(
+        byte[] payload,
+        string expectedContentType,
+        string expectedExtension)
     {
-        FakeMediaStorageBroker broker = new(isConfigured: true);
-        MediaService service = new(broker, TimeProvider.System, NullLogger<MediaService>.Instance);
+        IMediaStorageDataAccess storage = Substitute.For<IMediaStorageDataAccess>();
+        storage.IsConfigured.Returns(true);
+        storage.UploadObjectAsync(Arg.Any<string>(), Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => new ValueTask<string>($"https://media.nickspaghetti.dev/{call.ArgAt<string>(0)}"));
 
-        MediaUploadResult result = await service.UploadImageAsync(ValidPngBytes, "BeastCoast [boss]\narena", TestContext.Current.CancellationToken);
+        MediaService service = new(storage, TimeProvider.System, NullLogger<MediaService>.Instance);
+        MediaUploadResult result = await service.UploadImageAsync(payload, "BeastCoast [boss]\narena", TestContext.Current.CancellationToken);
 
         UploadedMedia media = Assert.IsType<UploadedMedia>(result.Value);
-        Assert.Equal("image/png", media.ContentType);
+        Assert.Equal(expectedContentType, media.ContentType);
         Assert.StartsWith("posts/", media.Key, StringComparison.Ordinal);
-        Assert.EndsWith(".png", media.Key, StringComparison.Ordinal);
+        Assert.EndsWith($".{expectedExtension}", media.Key, StringComparison.Ordinal);
         Assert.Equal($"![BeastCoast bossarena](https://media.nickspaghetti.dev/{media.Key})", media.MarkdownSnippet);
-        Assert.Equal(1, broker.UploadCount);
+
+        await storage.Received(1).UploadObjectAsync(
+            media.Key,
+            Arg.Is<ReadOnlyMemory<byte>>(m => m.ToArray().SequenceEqual(payload)),
+            expectedContentType,
+            Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public void TryDetectImageFormat_RecognizesPngJpegWebpGif_AndRejectsHtml()
+    public static TheoryData<byte[], string, string> SupportedImagePayloads => new()
     {
-        Assert.True(MediaService.TryDetectImageFormat(ValidPngBytes, out string pngType, out string pngExt));
-        Assert.Equal(("image/png", "png"), (pngType, pngExt));
+        { ValidPngBytes, "image/png", "png" },
+        { ValidJpegBytes, "image/jpeg", "jpg" },
+        { ValidWebpBytes, "image/webp", "webp" },
+        { ValidGifBytes, "image/gif", "gif" },
+    };
 
-        Assert.True(MediaService.TryDetectImageFormat(ValidJpegBytes, out string jpgType, out string jpgExt));
-        Assert.Equal(("image/jpeg", "jpg"), (jpgType, jpgExt));
-
-        Assert.True(MediaService.TryDetectImageFormat(ValidWebpBytes, out string webpType, out string webpExt));
-        Assert.Equal(("image/webp", "webp"), (webpType, webpExt));
-
-        Assert.True(MediaService.TryDetectImageFormat(ValidGifBytes, out string gifType, out string gifExt));
-        Assert.Equal(("image/gif", "gif"), (gifType, gifExt));
-
-        byte[] disguisedHtml = "<script>alert(1)</script>"u8.ToArray();
-        Assert.False(MediaService.TryDetectImageFormat(disguisedHtml, out _, out _));
-    }
-
-    [Fact]
-    public async Task UploadImageAsync_DisguisedNonImage_ReturnsValidationErrorWithoutCallingBroker()
+    [Theory]
+    [InlineData("<svg onload=alert(1)>")]
+    [InlineData("<script>alert(1)</script>")]
+    public async Task UploadImageAsync_DisguisedNonImage_ReturnsValidationErrorWithoutUploading(string maliciousPayload)
     {
-        FakeMediaStorageBroker broker = new(isConfigured: true);
-        MediaService service = new(broker, TimeProvider.System, NullLogger<MediaService>.Instance);
+        IMediaStorageDataAccess storage = Substitute.For<IMediaStorageDataAccess>();
+        storage.IsConfigured.Returns(true);
+        MediaService service = new(storage, TimeProvider.System, NullLogger<MediaService>.Instance);
 
-        MediaUploadResult result = await service.UploadImageAsync("<svg onload=alert(1)>"u8.ToArray(), "bad", TestContext.Current.CancellationToken);
+        MediaUploadResult result = await service.UploadImageAsync(System.Text.Encoding.UTF8.GetBytes(maliciousPayload), "bad", TestContext.Current.CancellationToken);
 
         Assert.IsType<MediaValidationException>(result.Value);
-        Assert.Equal(0, broker.UploadCount);
+        await storage.DidNotReceiveWithAnyArgs().UploadObjectAsync(default!, default, default!, default);
     }
 
     [Fact]
-    public async Task UploadImageAsync_UnconfiguredBroker_ReturnsDependencyError()
+    public async Task UploadImageAsync_UnconfiguredStorage_ReturnsDependencyErrorWithoutUploading()
     {
-        FakeMediaStorageBroker broker = new(isConfigured: false);
-        MediaService service = new(broker, TimeProvider.System, NullLogger<MediaService>.Instance);
+        IMediaStorageDataAccess storage = Substitute.For<IMediaStorageDataAccess>();
+        storage.IsConfigured.Returns(false);
+        MediaService service = new(storage, TimeProvider.System, NullLogger<MediaService>.Instance);
 
         MediaUploadResult result = await service.UploadImageAsync(ValidPngBytes, "test", TestContext.Current.CancellationToken);
 
         MediaDependencyException dep = Assert.IsType<MediaDependencyException>(result.Value);
         Assert.IsType<MediaStorageNotConfiguredException>(dep.InnerException);
-    }
-
-    private sealed class FakeMediaStorageBroker(bool isConfigured) : IMediaStorageDataAccess
-    {
-        public bool IsConfigured => isConfigured;
-        public int UploadCount { get; private set; }
-
-        public ValueTask<string> UploadObjectAsync(
-            string objectKey,
-            ReadOnlyMemory<byte> content,
-            string contentType,
-            CancellationToken cancellationToken = default)
-        {
-            UploadCount++;
-            return ValueTask.FromResult($"https://media.nickspaghetti.dev/{objectKey}");
-        }
-
-        public ValueTask EnsureBucketReadyAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+        await storage.DidNotReceiveWithAnyArgs().UploadObjectAsync(default!, default, default!, default);
     }
 }

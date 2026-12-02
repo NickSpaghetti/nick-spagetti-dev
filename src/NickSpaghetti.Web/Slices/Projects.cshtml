@@ -35,6 +35,6 @@
     public LayoutViewModel LayoutModel => new(
         "Projects — Nick Spaghetti",
         "Repository projects and BeastCoast game development showcase.",
-        Model.ActiveCategory == ProjectCategory.BeastCoast.ToSlug() ? NavSection.BeastCoast : NavSection.Projects,
+        NavSection.Projects,
         LoadHtmx: true);
 }

@@ -25,6 +25,26 @@ public sealed class ProjectDataAccess(IDbConnectionFactory connectionFactory) : 
         return rows.AsList();
     }
 
+    public async ValueTask<IReadOnlyList<Project>> SelectAllForExportAsync(CancellationToken cancellationToken = default)
+    {
+        await using DbConnection connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+        const string sql = """
+            SELECT id AS Id, slug AS Slug, name AS Name, tagline AS Tagline,
+                   description_markdown AS DescriptionMarkdown, repo_url AS RepoUrl,
+                   live_url AS LiveUrl, category AS Category,
+                   tech_tags_json AS TechTagsJson, featured_order AS FeaturedOrder,
+                   cover_image_url AS CoverImageUrl, created_at AS CreatedAt,
+                   updated_at AS UpdatedAt, is_published AS IsPublished,
+                   is_deleted AS IsDeleted, deleted_at AS DeletedAt
+            FROM projects
+            WHERE is_deleted = 0
+            ORDER BY featured_order ASC, name ASC
+            """;
+        IEnumerable<Project> rows = await connection.QueryAsync<Project>(sql).ConfigureAwait(false);
+        return rows.AsList();
+    }
+
     public async ValueTask<IReadOnlyList<Project>> SelectPublishedAsync(CancellationToken cancellationToken = default)
     {
         await using DbConnection connection = await connectionFactory.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);

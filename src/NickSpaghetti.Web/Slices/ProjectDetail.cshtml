@@ -44,7 +44,7 @@
     public LayoutViewModel LayoutModel => new(
         $"{Model.Name} — Nick Spaghetti",
         Model.Tagline,
-        Model.Category == ProjectCategory.BeastCoast.ToSlug() ? NavSection.BeastCoast : NavSection.Projects,
+        NavSection.Projects,
         OgImageUrl: Model.CoverImageUrl,
         OgType: "article");
 }

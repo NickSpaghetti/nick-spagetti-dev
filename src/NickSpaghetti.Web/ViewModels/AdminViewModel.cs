@@ -7,4 +7,5 @@ public sealed record AdminViewModel(
     string CsrfToken,
     AdminPostsTableViewModel PostsTable,
     IReadOnlyList<Project> Projects,
-    IReadOnlyList<Tag> Tags);
+    IReadOnlyList<Tag> Tags,
+    string ActiveTab = "posts");
