@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+echo "[pre-commit] Scanning staged changes for secrets (gitleaks)..."
+mise exec -- gitleaks protect --staged --redact
+
 echo "[pre-commit] Running unit tests and migration check..."
 mise exec -- dotnet test --project tests/NickSpaghetti.Web.UnitTests -v minimal
 make check-migrations

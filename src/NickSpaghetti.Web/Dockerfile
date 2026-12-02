@@ -5,7 +5,7 @@
 # Minimal .NET 11 SDK for containerized local dev (dotnet watch via Aspire).
 # No clang/AOT toolchain installed.
 # ==============================================================================
-FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute AS dev
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute@sha256:df45bb838cf806ad4436aac1bf2246187824dd6b87c7c6d08b35238a33a57112 AS dev
 WORKDIR /src
 
 ENV DOTNET_USE_POLLING_FILE_WATCHER=1 \
@@ -29,7 +29,7 @@ ENTRYPOINT ["dotnet", "watch", "--non-interactive", "run", "--project", "src/Nic
 # .NET 11 SDK + Native AOT toolchain (clang, zlib). Used only to compile &
 # publish the self-contained native binary for the target architecture.
 # ==============================================================================
-FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute-aot AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute-aot@sha256:3ef61181bedfffc5bbf47d015df0c754b58192d4e893fdda311172f596236d14 AS build
 ARG TARGETARCH
 WORKDIR /src
 
@@ -47,6 +47,8 @@ RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64")
     -c Release \
     -r "$RID" \
     --no-restore \
+    -p:ContinuousIntegrationBuild=true \
+    -p:Deterministic=true \
     -p:DebugType=none \
     -p:DebugSymbols=false \
     -o /app/publish
@@ -56,7 +58,7 @@ RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64")
 # Distroless chiseled runtime-deps image: no SDK, no .NET runtime, no shell.
 # Runs as non-root `app` user.
 # ==============================================================================
-FROM mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled AS prod
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0-resolute-chiseled@sha256:6f6dde9333aee4931d59d4aae8638151764dca2ca919962b05b291ec44e39cce AS prod
 WORKDIR /app
 
 ENV ASPNETCORE_URLS=http://+:8080

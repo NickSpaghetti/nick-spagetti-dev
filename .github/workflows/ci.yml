@@ -27,6 +27,10 @@ jobs:
           - check: openapi-compat
             needs_dotnet: false
             fetch_depth: 0
+          - check: secret-scan
+            needs_dotnet: false
+            needs_mise: true
+            fetch_depth: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,7 +38,7 @@ jobs:
           persist-credentials: false
 
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        if: matrix.needs_dotnet
+        if: matrix.needs_dotnet || matrix.needs_mise
 
       - name: Cache NuGet packages
         if: matrix.needs_dotnet
@@ -64,6 +68,15 @@ jobs:
               -v "/tmp/base-openapi.json:/base/openapi.json:ro" \
               -v "$(pwd)/contracts/openapi.json:/head/openapi.json:ro" \
               specmatic/specmatic:2.56.1 compare /base/openapi.json /head/openapi.json
+          fi
+
+      - name: Scan commits for leaked secrets (gitleaks)
+        if: matrix.check == 'secret-scan'
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            mise exec -- gitleaks git --redact --log-opts="origin/${{ github.base_ref }}..HEAD"
+          else
+            mise exec -- gitleaks git --redact --log-opts="HEAD~1..HEAD"
           fi
 
   integration-tests:
