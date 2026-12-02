@@ -79,6 +79,76 @@ public static class EnumExtensions
         return false;
     }
 
+    public static string ToQueryValue(this AdminTab tab) =>
+        tab.ToStringFast(useMetadataAttributes: true);
+
+    public static AdminTab ParseAdminTabOrDefault(ReadOnlySpan<char> value)
+    {
+        ReadOnlySpan<char> trimmed = value.Trim();
+        if (!trimmed.IsEmpty
+            && !IsNumericLike(trimmed)
+            && AdminTabExtensions.TryParse(trimmed, out AdminTab tab, ignoreCase: true, allowMatchingMetadataAttribute: true)
+            && AdminTabExtensions.IsDefined(tab))
+        {
+            return tab;
+        }
+
+        return AdminTab.Posts;
+    }
+
+    public static string ToFormValue(this DuplicateResolution resolution) =>
+        resolution.ToStringFast(useMetadataAttributes: true);
+
+    public static DuplicateResolution ParseDuplicateResolutionOrDefault(ReadOnlySpan<char> value)
+    {
+        ReadOnlySpan<char> trimmed = value.Trim();
+        if (!trimmed.IsEmpty
+            && !IsNumericLike(trimmed)
+            && DuplicateResolutionExtensions.TryParse(trimmed, out DuplicateResolution resolution, ignoreCase: true, allowMatchingMetadataAttribute: true)
+            && DuplicateResolutionExtensions.IsDefined(resolution))
+        {
+            return resolution;
+        }
+
+        return DuplicateResolution.Skip;
+    }
+
+    public static string ToFormValue(this MarkdownImportKind kind) =>
+        kind.ToStringFast(useMetadataAttributes: true);
+
+    public static MarkdownImportKind ParseMarkdownImportKindOrDefault(ReadOnlySpan<char> value)
+    {
+        ReadOnlySpan<char> trimmed = value.Trim();
+        if (!trimmed.IsEmpty
+            && !IsNumericLike(trimmed)
+            && MarkdownImportKindExtensions.TryParse(trimmed, out MarkdownImportKind kind, ignoreCase: true, allowMatchingMetadataAttribute: true)
+            && MarkdownImportKindExtensions.IsDefined(kind))
+        {
+            return kind;
+        }
+
+        return MarkdownImportKind.Auto;
+    }
+
+    public static string ToFolderName(this BackupArchiveFolder folder) =>
+        folder.ToStringFast(useMetadataAttributes: true);
+
+    public static bool TryParseBackupArchiveFolder(ReadOnlySpan<char> value, out BackupArchiveFolder folder)
+    {
+        ReadOnlySpan<char> trimmed = value.Trim();
+        if (!trimmed.IsEmpty
+            && !IsNumericLike(trimmed)
+            && BackupArchiveFolderExtensions.TryParse(trimmed, out folder, ignoreCase: false, allowMatchingMetadataAttribute: true)
+            && BackupArchiveFolderExtensions.IsDefined(folder)
+            && trimmed.Equals(folder.ToFolderName(), StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        folder = default;
+        return false;
+    }
+
     private static bool IsNumericLike(ReadOnlySpan<char> value) =>
         value.Length > 0 && (char.IsAsciiDigit(value[0]) || value[0] == '-' || value[0] == '+');
 }

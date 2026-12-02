@@ -10,6 +10,23 @@
     <span class="post-cat">@Model.AdminSubject</span>
   </div>
 
+  <nav class="filter-bar admin-tabs" aria-label="Admin sections">
+    <a class="chip @(Model.ActiveTab == AdminTab.Posts ? "is-active" : "")"
+       href="/admin?tab=@AdminTab.Posts.ToQueryValue()"
+       aria-current="@(Model.ActiveTab == AdminTab.Posts ? "page" : null)">posts (@Model.PostsTable.AllCount)</a>
+    <a class="chip @(Model.ActiveTab == AdminTab.Projects ? "is-active" : "")"
+       href="/admin?tab=@AdminTab.Projects.ToQueryValue()"
+       aria-current="@(Model.ActiveTab == AdminTab.Projects ? "page" : null)">projects (@Model.Projects.Count)</a>
+    <a class="chip @(Model.ActiveTab == AdminTab.Tags ? "is-active" : "")"
+       href="/admin?tab=@AdminTab.Tags.ToQueryValue()"
+       aria-current="@(Model.ActiveTab == AdminTab.Tags ? "page" : null)">tags (@Model.Tags.Count)</a>
+    <a class="chip @(Model.ActiveTab == AdminTab.Backup ? "is-active" : "")"
+       href="/admin?tab=@AdminTab.Backup.ToQueryValue()"
+       aria-current="@(Model.ActiveTab == AdminTab.Backup ? "page" : null)">backup</a>
+  </nav>
+
+  @if (Model.ActiveTab == AdminTab.Posts)
+  {
   <div class="admin-card">
     <h2>New Post</h2>
     <form method="post" action="/admin/posts">
@@ -63,7 +80,6 @@
     <div class="section-header admin-posts-header">
       <h2>Posts (@Model.PostsTable.TotalCount)</h2>
       <div class="admin-actions">
-        <a class="chip" href="/admin/posts/export">export .zip</a>
         <input class="search-input"
                type="search"
                name="q"
@@ -81,45 +97,63 @@
       @(await RenderPartialAsync<_AdminPostsTable, AdminPostsTableViewModel>(Model.PostsTable))
     </div>
   </div>
+  }
+  else if (Model.ActiveTab == AdminTab.Projects)
+  {
+  long nextProjectOrder = Model.Projects.Count == 0 ? 1 : Model.Projects.Max(p => p.FeaturedOrder) + 1;
+  <div class="admin-card">
+    <h2>New Project</h2>
+    <form method="post" action="/admin/projects">
+      <input type="hidden" name="__RequestVerificationToken" value="@Model.CsrfToken" />
+      <div class="filter-bar">
+        <input class="search-input" name="slug" placeholder="slug (e.g. beastcoast-engine)" required />
+        <input class="search-input" name="name" placeholder="Project Name" required />
+        <select class="search-input" name="category" aria-label="Project category">
+          <option value="@ProjectCategory.Repo.ToSlug()">@ProjectCategory.Repo.ToSlug()</option>
+          <option value="@ProjectCategory.BeastCoast.ToSlug()">@ProjectCategory.BeastCoast.ToSlug()</option>
+        </select>
+        <label class="reconcile-check" title="Display order on / and /projects (lower numbers appear first)">
+          <span class="post-date">order:</span>
+          <input class="search-input" type="number" name="featuredOrder" value="@nextProjectOrder" min="1" placeholder="Display order" aria-label="Display order (lower numbers appear first)" />
+        </label>
+      </div>
+      <div class="form-row">
+        <input class="search-input form-full" name="tagline" placeholder="One-line tagline" required />
+      </div>
+      <div class="filter-bar">
+        <input class="search-input" name="repoUrl" placeholder="GitHub Repo URL (optional)" />
+        <input class="search-input" name="liveUrl" placeholder="Live Demo URL (optional)" />
+        <input class="search-input" name="techTags" placeholder="Tech tags CSV (e.g. C# 15, .NET 11, SDL3)" />
+      </div>
+      <div class="form-row">
+        <input class="search-input form-full" name="coverImageUrl" placeholder="Cover image URL (optional)" />
+      </div>
+      <div class="form-row">
+        <textarea class="search-input form-textarea"
+                  name="descriptionMarkdown"
+                  placeholder="# Project architecture &amp; notes..."
+                  hx-post="/admin/preview"
+                  hx-trigger="input changed delay:300ms"
+                  hx-target="#project-markdown-preview"
+                  required></textarea>
+      </div>
+      <div class="filter-bar">
+        <label>
+          <input type="checkbox" name="saveAsDraft" value="true" checked /> Save as draft
+        </label>
+        <button type="submit" class="chip is-active">create project</button>
+      </div>
+    </form>
+
+    <div class="preview-box">
+      <h3>Live Preview</h3>
+      <div id="project-markdown-preview" class="prose"></div>
+    </div>
+  </div>
 
   <div class="admin-posts-section">
     <div class="section-header admin-posts-header">
       <h2>Projects (@Model.Projects.Count)</h2>
-    </div>
-    <div class="admin-card">
-      <h3>New Project</h3>
-      <form method="post" action="/admin/projects">
-        <input type="hidden" name="__RequestVerificationToken" value="@Model.CsrfToken" />
-        <div class="filter-bar">
-          <input class="search-input" name="slug" placeholder="slug (e.g. beastcoast-engine)" required />
-          <input class="search-input" name="name" placeholder="Project Name" required />
-          <select class="search-input" name="category" aria-label="Project category">
-            <option value="@ProjectCategory.Repo.ToSlug()">@ProjectCategory.Repo.ToSlug()</option>
-            <option value="@ProjectCategory.BeastCoast.ToSlug()">@ProjectCategory.BeastCoast.ToSlug()</option>
-          </select>
-          <input class="search-input" type="number" name="featuredOrder" value="10" placeholder="Order" aria-label="Featured order" />
-        </div>
-        <div class="form-row">
-          <input class="search-input form-full" name="tagline" placeholder="One-line tagline" required />
-        </div>
-        <div class="filter-bar">
-          <input class="search-input" name="repoUrl" placeholder="GitHub Repo URL (optional)" />
-          <input class="search-input" name="liveUrl" placeholder="Live Demo URL (optional)" />
-          <input class="search-input" name="techTags" placeholder="Tech tags CSV (e.g. C# 15, .NET 11, SDL3)" />
-        </div>
-        <div class="form-row">
-          <input class="search-input form-full" name="coverImageUrl" placeholder="Cover image URL (optional)" />
-        </div>
-        <div class="form-row">
-          <textarea class="search-input form-textarea" name="descriptionMarkdown" placeholder="# Project architecture &amp; notes..." required></textarea>
-        </div>
-        <div class="filter-bar">
-          <label>
-            <input type="checkbox" name="saveAsDraft" value="true" checked /> Save as draft
-          </label>
-          <button type="submit" class="chip is-active">create project</button>
-        </div>
-      </form>
     </div>
 
     @if (Model.Projects.Count == 0)
@@ -175,20 +209,28 @@
       </div>
     }
   </div>
-
-  <div class="admin-posts-section">
-    <div class="section-header admin-posts-header">
-      <h2>Tags (@Model.Tags.Count)</h2>
-      <form method="post" action="/admin/tags" class="admin-actions">
-        <input type="hidden" name="__RequestVerificationToken" value="@Model.CsrfToken" />
+  }
+  else if (Model.ActiveTab == AdminTab.Tags)
+  {
+  <div class="admin-card">
+    <h2>New Tag</h2>
+    <form method="post" action="/admin/tags">
+      <input type="hidden" name="__RequestVerificationToken" value="@Model.CsrfToken" />
+      <div class="filter-bar">
         <input class="search-input"
                name="name"
                pattern="@TagService.TagSinglePattern"
                title="Single tag using letters, numbers, #, +, _, or - (no spaces)"
                placeholder="new tag (e.g. dotnet)"
                required />
-        <button type="submit" class="chip is-active">add tag</button>
-      </form>
+        <button type="submit" class="chip is-active">create tag</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="admin-posts-section">
+    <div class="section-header admin-posts-header">
+      <h2>Tags (@Model.Tags.Count)</h2>
     </div>
     @if (Model.Tags.Count == 0)
     {
@@ -236,6 +278,40 @@
       </div>
     }
   </div>
+  }
+  else if (Model.ActiveTab == AdminTab.Backup)
+  {
+  <div class="admin-card">
+    <h2>Export Backup</h2>
+    <p class="post-summary">
+      Downloads a versioned <code>.zip</code> archive containing <code>manifest.json</code> (v1), all published &amp; draft posts, all projects, and <code>tags.json</code>.
+    </p>
+    <div class="filter-bar">
+      <a class="chip is-active" href="/admin/export">export all (.zip)</a>
+    </div>
+  </div>
+
+  <div class="admin-posts-section">
+    <div class="admin-card">
+      <h2>Import Backup</h2>
+      <p class="post-summary">
+        Upload a <code>.zip</code> backup (requires <code>manifest.json</code> v1) or a single <code>.md</code> file with YAML frontmatter. You will review duplicates and errors on the reconcile screen before anything is written — all imported items are saved as <strong>drafts</strong>.
+      </p>
+      <form method="post" action="/admin/import/preview" enctype="multipart/form-data">
+        <input type="hidden" name="__RequestVerificationToken" value="@Model.CsrfToken" />
+        <div class="filter-bar">
+          <input class="search-input" type="file" name="file" accept=".zip,.md" aria-label="Backup zip or markdown file" required />
+          <select class="search-input" name="kind" aria-label="Markdown import type">
+            <option value="@MarkdownImportKind.Auto.ToFormValue()">auto (.zip archive)</option>
+            <option value="@MarkdownImportKind.Post.ToFormValue()">single .md &rarr; post</option>
+            <option value="@MarkdownImportKind.Project.ToFormValue()">single .md &rarr; project</option>
+          </select>
+          <button type="submit" class="chip is-active">preview &amp; reconcile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  }
 </section>
 
 <dialog id="delete-modal" class="confirm-modal" aria-labelledby="delete-modal-title">

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Models.Results;
 using NickSpaghetti.Web.Services;
+using NSubstitute;
 using Xunit;
 
 namespace NickSpaghetti.Web.UnitTests;
@@ -73,6 +74,19 @@ public sealed class AdminAuthServiceTests
     }
 
     [Fact]
+    public async Task VerifyCloudflareAccessAsync_WrongAudience_ReturnsUnauthorized()
+    {
+        using RSA rsa = RSA.Create(2048);
+        string jwks = BuildJwksJson("key-1", rsa);
+        using AdminAuthService service = CreateService(jwks);
+
+        string jwt = SignJwt(rsa, "key-1", $"https://{TeamDomain}", "wrong-aud", AllowedEmail, DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds());
+        AuthResult result = await service.VerifyCloudflareAccessAsync(jwt, TestContext.Current.CancellationToken);
+
+        Assert.IsType<UnauthorizedError>(result.Value);
+    }
+
+    [Fact]
     public void VerifyApiBearerToken_ValidAndInvalidTokens()
     {
         using AdminAuthService service = CreateService("{}");
@@ -89,7 +103,9 @@ public sealed class AdminAuthServiceTests
 
     private static AdminAuthService CreateService(string jwksJson)
     {
-        FakeJwksDataAccess jwks = new(jwksJson);
+        ICloudflareJwksDataAccess jwks = Substitute.For<ICloudflareJwksDataAccess>();
+        jwks.FetchJwksJsonAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<string>(jwksJson));
         AdminAuthOptions options = new()
         {
             TeamDomain = TeamDomain,
@@ -131,11 +147,5 @@ public sealed class AdminAuthServiceTests
 
         byte[] sig = rsa.SignData(Encoding.ASCII.GetBytes(signingInput), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         return $"{signingInput}.{Base64Url.EncodeToString(sig)}";
-    }
-
-    private sealed class FakeJwksDataAccess(string jwksJson) : ICloudflareJwksDataAccess
-    {
-        public ValueTask<string> FetchJwksJsonAsync(Uri certsUri, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(jwksJson);
     }
 }

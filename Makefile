@@ -24,7 +24,7 @@ define build_image_by_spec
 endef
 
 .DEFAULT_GOAL := build
-.PHONY: help build build-dev build-stage remove which-image start run shell test test-integration test-perf bench-worst-case test-contracts test-lighthouse test-e2e openapi-generate push release-image release migrate-add migrate-script check-migrations
+.PHONY: help build build-dev build-stage remove which-image start run shell test test-integration test-perf bench-worst-case test-contracts test-lighthouse test-e2e openapi-generate push release-image release migrate-add migrate-script check-migrations install-hooks
 
 help:				## Show help menu
 	@grep -E '^[a-zA-Z_\%-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'
@@ -77,6 +77,11 @@ test-lighthouse: build		## Run Lighthouse CLI frontend gates against prod contai
 
 test-e2e: build			## Run Playwright E2E user flows and regression suite against prod container
 	@PERF_IMAGE=${IMAGE_FULL_NAME}:local mise exec -- dotnet test --project tests/NickSpaghetti.Web.E2ETests
+
+install-hooks:			## Configure git to use tracked .githooks/ (pre-commit & pre-push)
+	@chmod +x .githooks/pre-commit .githooks/pre-push
+	@git config core.hooksPath .githooks
+	@echo "Git hooks enabled (.githooks/pre-commit and .githooks/pre-push)."
 
 push:				## Push image to artifact registry
 	@docker tag ${IMAGE_FULL_NAME}:local ${IMAGE_FULL_NAME}:${IMAGE_VERSION}

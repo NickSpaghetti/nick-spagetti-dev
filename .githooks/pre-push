@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "[pre-push] Running unit tests and Playwright E2E + DOM flow regression gates..."
+mise exec -- dotnet test --project tests/NickSpaghetti.Web.UnitTests -v minimal
+make test-e2e

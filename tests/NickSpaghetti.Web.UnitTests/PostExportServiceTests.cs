@@ -4,6 +4,7 @@ using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Models;
 using NickSpaghetti.Web.Models.Results;
 using NickSpaghetti.Web.Services;
+using NSubstitute;
 using Xunit;
 
 namespace NickSpaghetti.Web.UnitTests;
@@ -11,7 +12,7 @@ namespace NickSpaghetti.Web.UnitTests;
 public sealed class PostExportServiceTests
 {
     [Fact]
-    public async Task ExportPostsZipAsync_SeparatesPublishedAndDraftFoldersWithFrontmatter()
+    public async Task ExportPostsZipAsync_BuildsManifestPostsProjectsAndTagsArchive()
     {
         Post[] posts =
         [
@@ -45,29 +46,75 @@ public sealed class PostExportServiceTests
             },
         ];
 
+        Project[] projects =
+        [
+            new Project
+            {
+                Id = "prj000000001",
+                Slug = "beastcoast",
+                Name = "BeastCoast",
+                Tagline = "Custom 2D engine",
+                DescriptionMarkdown = "# BeastCoast Architecture",
+                RepoUrl = "https://github.com/NickSpaghetti/beastcoast",
+                Category = "beastcoast",
+                TechTagsJson = "[\"C# 15\"]",
+                FeaturedOrder = 1,
+                CreatedAt = "2026-11-30T08:00:00Z",
+                UpdatedAt = "2026-11-30T08:00:00Z",
+                IsPublished = 1,
+                IsDeleted = 0,
+            },
+        ];
+
         Tag[] tags =
         [
             new Tag { Id = "tag000000001", Name = "dotnet", Slug = "dotnet", CreatedAt = "2026-11-30T00:00:00Z", UpdatedAt = "2026-11-30T00:00:00Z" },
         ];
 
+        IPostDataAccess postData = Substitute.For<IPostDataAccess>();
+        postData.SelectAllAsync(Arg.Any<CancellationToken>()).Returns(new ValueTask<IReadOnlyList<Post>>(posts));
+
+        IProjectDataAccess projectData = Substitute.For<IProjectDataAccess>();
+        projectData.SelectAllForExportAsync(Arg.Any<CancellationToken>()).Returns(new ValueTask<IReadOnlyList<Project>>(projects));
+
+        ITagDataAccess tagData = Substitute.For<ITagDataAccess>();
+        tagData.SelectAllAsync(Arg.Any<CancellationToken>()).Returns(new ValueTask<IReadOnlyList<Tag>>(tags));
+        tagData.SelectAllPostTagMappingsAsync(Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<IReadOnlyList<PostTagMapping>>([new PostTagMapping { PostId = "exp000000001", TagName = "dotnet" }]));
+
         PostExportService service = new(
-            new FakePostDataAccess(posts),
-            new FakeTagDataAccess(tags),
+            postData,
+            projectData,
+            tagData,
             TimeProvider.System,
             NullLogger<PostExportService>.Instance);
 
         ExportResult result = await service.ExportPostsZipAsync(TestContext.Current.CancellationToken);
         ExportedZip zip = Assert.IsType<ExportedZip>(result.Value);
 
-        Assert.EndsWith(".zip", zip.FileName, StringComparison.Ordinal);
+        Assert.Matches(@"^nick-spaghetti-backup-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.zip$", zip.FileName);
 
         using MemoryStream ms = new(zip.Bytes);
         using ZipArchive archive = new(ms, ZipArchiveMode.Read);
 
-        ZipArchiveEntry? pubEntry = archive.GetEntry("published/live-post.md");
-        ZipArchiveEntry? draftEntry = archive.GetEntry("drafts/wip-draft.md");
+        ZipArchiveEntry? manifestEntry = archive.GetEntry("manifest.json");
+        ZipArchiveEntry? pubEntry = archive.GetEntry("posts/published/live-post.md");
+        ZipArchiveEntry? draftEntry = archive.GetEntry("posts/drafts/wip-draft.md");
+        ZipArchiveEntry? projectEntry = archive.GetEntry("projects/published/beastcoast.md");
+        ZipArchiveEntry? tagsEntry = archive.GetEntry("tags.json");
+        Assert.NotNull(manifestEntry);
         Assert.NotNull(pubEntry);
         Assert.NotNull(draftEntry);
+        Assert.NotNull(projectEntry);
+        Assert.NotNull(tagsEntry);
+
+        using StreamReader manifestReader = new(manifestEntry.Open());
+        string manifestText = await manifestReader.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("\"schema\": \"nickspaghetti.backup\"", manifestText, StringComparison.Ordinal);
+        Assert.Contains("\"formatVersion\": 1", manifestText, StringComparison.Ordinal);
+        Assert.Contains("\"posts\": 2", manifestText, StringComparison.Ordinal);
+        Assert.Contains("\"projects\": 1", manifestText, StringComparison.Ordinal);
+        Assert.Contains("\"tags\": 1", manifestText, StringComparison.Ordinal);
 
         using StreamReader pubReader = new(pubEntry.Open());
         string pubText = await pubReader.ReadToEndAsync(TestContext.Current.CancellationToken);
@@ -80,50 +127,14 @@ public sealed class PostExportServiceTests
         string draftText = await draftReader.ReadToEndAsync(TestContext.Current.CancellationToken);
         Assert.Contains("status: draft", draftText, StringComparison.Ordinal);
         Assert.Contains("# Draft Notes", draftText, StringComparison.Ordinal);
-    }
 
-    private sealed class FakePostDataAccess(IReadOnlyList<Post> posts) : IPostDataAccess
-    {
-        public ValueTask<IReadOnlyList<Post>> SelectAllAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SelectAdminAllPagedAsync(int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SelectAdminByStatusPagedAsync(int isPublished, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SearchAdminAllPagedAsync(string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SearchAdminByStatusPagedAsync(int isPublished, string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<AdminPostCounts> SelectAdminStatusCountsAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(new AdminPostCounts());
-        public ValueTask<AdminPostCounts> SearchAdminStatusCountsAsync(string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult(new AdminPostCounts());
-        public ValueTask<long> CountAdminAllAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult((long)posts.Count);
-        public ValueTask<long> CountAdminByStatusAsync(int isPublished, CancellationToken cancellationToken = default) => ValueTask.FromResult((long)posts.Count);
-        public ValueTask<long> CountSearchAdminAllAsync(string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult((long)posts.Count);
-        public ValueTask<long> CountSearchAdminByStatusAsync(int isPublished, string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult((long)posts.Count);
-        public ValueTask<IReadOnlyList<Post>> SelectPublishedAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SelectPublishedByCategoryAsync(string category, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SelectPublishedPagedAsync(int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SelectPublishedByCategoryPagedAsync(string category, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SelectPublishedByTagPagedAsync(string tagSlug, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SearchPublishedAsync(string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SearchPublishedByCategoryAsync(string category, string likePattern, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SearchPublishedPagedAsync(string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<IReadOnlyList<Post>> SearchPublishedByCategoryPagedAsync(string category, string likePattern, int limit, int offset, CancellationToken cancellationToken = default) => ValueTask.FromResult(posts);
-        public ValueTask<Post?> SelectBySlugAsync(string slug, CancellationToken cancellationToken = default) => ValueTask.FromResult<Post?>(null);
-        public ValueTask<Post?> SelectByIdAsync(string id, CancellationToken cancellationToken = default) => ValueTask.FromResult<Post?>(null);
-        public ValueTask<int> InsertAsync(Post post, CancellationToken cancellationToken = default) => ValueTask.FromResult(1);
-        public ValueTask<int> UpdateAsync(Post post, CancellationToken cancellationToken = default) => ValueTask.FromResult(1);
-        public ValueTask<int> SoftDeleteByIdAsync(string id, string deletedAtUtc, CancellationToken cancellationToken = default) => ValueTask.FromResult(1);
-    }
+        using StreamReader projReader = new(projectEntry.Open());
+        string projText = await projReader.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("name: \"BeastCoast\"", projText, StringComparison.Ordinal);
+        Assert.Contains("# BeastCoast Architecture", projText, StringComparison.Ordinal);
 
-    private sealed class FakeTagDataAccess(IReadOnlyList<Tag> tags) : ITagDataAccess
-    {
-        public ValueTask<IReadOnlyList<Tag>> SelectAllAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(tags);
-        public ValueTask<IReadOnlyList<Tag>> SelectByPostIdAsync(string postId, CancellationToken cancellationToken = default) => ValueTask.FromResult(tags);
-        public ValueTask<IReadOnlyList<PostTagMapping>> SelectAllPostTagMappingsAsync(CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<IReadOnlyList<PostTagMapping>>(
-                [.. tags.Select(t => new PostTagMapping { PostId = "exp000000001", TagName = t.Name })]);
-        public ValueTask<Tag?> SelectBySlugAsync(string slug, CancellationToken cancellationToken = default) => ValueTask.FromResult<Tag?>(null);
-        public ValueTask<Tag?> SelectByIdAsync(string id, CancellationToken cancellationToken = default) => ValueTask.FromResult<Tag?>(null);
-        public ValueTask<int> InsertAsync(Tag tag, CancellationToken cancellationToken = default) => ValueTask.FromResult(1);
-        public ValueTask<int> UpdateAsync(Tag tag, CancellationToken cancellationToken = default) => ValueTask.FromResult(1);
-        public ValueTask<int> DeletePostTagsAsync(string postId, CancellationToken cancellationToken = default) => ValueTask.FromResult(1);
-        public ValueTask<int> InsertPostTagAsync(string postId, string tagId, CancellationToken cancellationToken = default) => ValueTask.FromResult(1);
-        public ValueTask<int> SoftDeleteByIdAsync(string id, string deletedAtUtc, CancellationToken cancellationToken = default) => ValueTask.FromResult(1);
+        using StreamReader tagsReader = new(tagsEntry.Open());
+        string tagsText = await tagsReader.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("\"slug\": \"dotnet\"", tagsText, StringComparison.Ordinal);
     }
 }

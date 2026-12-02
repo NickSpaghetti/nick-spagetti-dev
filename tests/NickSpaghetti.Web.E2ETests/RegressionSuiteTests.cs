@@ -36,7 +36,7 @@ public sealed class RegressionSuiteTests(ProdAppFixture fixture)
         {
             List<string> adminEdges = await CrawlSurfaceAsync(
                 adminPage,
-                ["/admin"],
+                ["/admin", "/admin?tab=projects", "/admin?tab=tags", "/admin?tab=backup"],
                 normalizedEdges,
                 discoveredHxGetUrls,
                 forbidAdminLinks: false);

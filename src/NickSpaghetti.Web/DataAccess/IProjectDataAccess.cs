@@ -5,6 +5,7 @@ namespace NickSpaghetti.Web.DataAccess;
 public interface IProjectDataAccess
 {
     ValueTask<IReadOnlyList<Project>> SelectAllAsync(CancellationToken cancellationToken = default);
+    ValueTask<IReadOnlyList<Project>> SelectAllForExportAsync(CancellationToken cancellationToken = default);
     ValueTask<IReadOnlyList<Project>> SelectPublishedAsync(CancellationToken cancellationToken = default);
     ValueTask<IReadOnlyList<Project>> SelectPublishedByCategoryAsync(string category, CancellationToken cancellationToken = default);
     ValueTask<IReadOnlyList<Project>> SelectPublishedPagedAsync(int limit, int offset, CancellationToken cancellationToken = default);

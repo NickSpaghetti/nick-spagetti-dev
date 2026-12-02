@@ -10,7 +10,7 @@ public sealed class NanoIdTests
     {
         string id = NanoId.NewId();
 
-        Assert.Equal(NanoId.DefaultLength, id.Length);
+        Assert.Equal(12, id.Length);
         Assert.True(NanoId.IsValid(id));
     }
 
