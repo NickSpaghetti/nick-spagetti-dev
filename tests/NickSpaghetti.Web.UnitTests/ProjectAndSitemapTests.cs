@@ -37,7 +37,7 @@ public sealed class ProjectAndSitemapTests
                 "BeastCoast",
                 "Custom C# 15 game engine",
                 "# BeastCoast",
-                "beastcoast",
+                "games",
                 RepoUrl: "https://github.com/NickSpaghetti/beastcoast",
                 TechTagsCsv: "C# 15, .NET 11, SDL3",
                 FeaturedOrder: 1,
@@ -55,8 +55,8 @@ public sealed class ProjectAndSitemapTests
                 created.Slug,
                 "BeastCoast v2",
                 "Updated tagline",
-                "# BeastCoast v2",
-                "beastcoast",
+                string.Empty,
+                "games",
                 IsPublished: true),
             TestContext.Current.CancellationToken);
 
@@ -75,7 +75,7 @@ public sealed class ProjectAndSitemapTests
         ProjectService service = new(data, TimeProvider.System, NullLogger<ProjectService>.Instance);
 
         ProjectResult result = await service.CreateAsync(
-            new CreateProjectRequest("bad-url", "Bad", "Tagline", "# Body", "repo", RepoUrl: "javascript:alert(1)"),
+            new CreateProjectRequest("bad-url", "Bad", "Tagline", "# Body", "software", RepoUrl: "javascript:alert(1)"),
             TestContext.Current.CancellationToken);
 
         Assert.IsType<ProjectValidationException>(result.Value);

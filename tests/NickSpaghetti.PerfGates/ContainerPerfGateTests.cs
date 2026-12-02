@@ -232,7 +232,7 @@ public sealed class ContainerPerfGateTests(ITestOutputHelper output)
             string id = $"perfproj{i:D4}";
             statements.Add($"""
                 INSERT INTO projects (id, slug, name, tagline, description_markdown, repo_url, category, tech_tags_json, featured_order, created_at, updated_at, is_published, is_deleted)
-                VALUES ('{id}', 'perf-proj-{i:D2}', 'Perf Project {i}', 'Tagline {i}', '{escapedBody}', 'https://github.com/NickSpaghetti/nick-spagetti-dev', 'repo', '["C# 15"]', {i}, '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z', 1, 0)
+                VALUES ('{id}', 'perf-proj-{i:D2}', 'Perf Project {i}', 'Tagline {i}', '{escapedBody}', 'https://github.com/NickSpaghetti/nick-spagetti-dev', 'software', '["C# 15"]', {i}, '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z', 1, 0)
                 """);
         }
 

@@ -17,8 +17,10 @@
         <input class="search-input" name="slug" value="@Model.Project.Slug" placeholder="slug" required />
         <input class="search-input" name="name" value="@Model.Project.Name" placeholder="Project Name" required />
         <select class="search-input" name="category" aria-label="Project category">
-          <option value="@ProjectCategory.Repo.ToSlug()" selected="@(Model.Project.Category == ProjectCategory.Repo.ToSlug())">@ProjectCategory.Repo.ToSlug()</option>
-          <option value="@ProjectCategory.BeastCoast.ToSlug()" selected="@(Model.Project.Category == ProjectCategory.BeastCoast.ToSlug())">@ProjectCategory.BeastCoast.ToSlug()</option>
+          @foreach ((string slug, string label) in ProjectCategories.All)
+          {
+            <option value="@slug" selected="@(Model.Project.Category == slug)">@label</option>
+          }
         </select>
         <input class="search-input" type="number" name="featuredOrder" value="@Model.Project.FeaturedOrder" aria-label="Featured order" />
       </div>
@@ -39,11 +41,10 @@
       <div class="form-row">
         <textarea class="search-input form-textarea"
                   name="descriptionMarkdown"
-                  placeholder="# Project architecture &amp; notes..."
+                  placeholder="# Project architecture &amp; notes (optional)..."
                   hx-post="/admin/preview"
                   hx-trigger="input changed delay:300ms"
-                  hx-target="#markdown-preview"
-                  required>@Model.Project.DescriptionMarkdown</textarea>
+                  hx-target="#markdown-preview">@Model.Project.DescriptionMarkdown</textarea>
       </div>
       <div class="filter-bar">
         <label>

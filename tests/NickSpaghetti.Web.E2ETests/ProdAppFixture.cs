@@ -144,7 +144,7 @@ public sealed class ProdAppFixture : IAsyncLifetime
             """);
         statements.Add("""
             INSERT INTO projects (id, slug, name, tagline, description_markdown, repo_url, category, tech_tags_json, featured_order, created_at, updated_at, is_published, is_deleted)
-            VALUES ('e2eproj00001', 'nick-spagetti-dev', 'nick-spagetti-dev', 'Portfolio and BeastCoast devlog.', '# Portfolio\n\nBuilt on .NET 11.', 'https://github.com/NickSpaghetti/nick-spagetti-dev', 'repo', '["C# 15","HTMX 4"]', 1, '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z', 1, 0)
+            VALUES ('e2eproj00001', 'nick-spagetti-dev', 'nick-spagetti-dev', 'Portfolio and BeastCoast devlog.', '# Portfolio\n\nBuilt on .NET 11.', 'https://github.com/NickSpaghetti/nick-spagetti-dev', 'software', '["C# 15","HTMX 4"]', 1, '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z', 1, 0)
             """);
         statements.Add("""
             INSERT INTO tags (id, name, slug, created_at, updated_at, is_deleted)

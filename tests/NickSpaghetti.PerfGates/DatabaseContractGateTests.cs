@@ -88,7 +88,7 @@ public sealed class DatabaseContractGateTests(ITestOutputHelper output)
                 ("posts_admin_all", "SELECT id, slug FROM posts WHERE is_deleted = 0 ORDER BY updated_at DESC LIMIT 10 OFFSET 0"),
                 ("posts_admin_drafts", "SELECT id, slug FROM posts WHERE is_deleted = 0 AND is_published = 0 ORDER BY updated_at DESC LIMIT 10 OFFSET 0"),
                 ("projects_published", "SELECT id, slug FROM projects WHERE is_deleted = 0 AND is_published = 1 ORDER BY featured_order ASC, name ASC LIMIT 10 OFFSET 0"),
-                ("projects_by_category", "SELECT id, slug FROM projects WHERE is_deleted = 0 AND is_published = 1 AND category = 'repo' ORDER BY featured_order ASC, name ASC LIMIT 10 OFFSET 0"),
+                ("projects_by_category", "SELECT id, slug FROM projects WHERE is_deleted = 0 AND is_published = 1 AND category = 'software' ORDER BY featured_order ASC, name ASC LIMIT 10 OFFSET 0"),
             ];
 
             foreach ((string name, string sql) in indexedQueries)

@@ -83,7 +83,7 @@ public sealed partial class DevDatabaseInitializer(
                 Tagline = "Personal portfolio and BeastCoast game devlog built with .NET 11 Native AOT and HTMX 4.",
                 DescriptionMarkdown = "Server-rendered HTML with Razor Slices, HTMX 4.0.2, Dapper.AOT, and Turso.",
                 RepoUrl = "https://github.com/NickSpaghetti/nick-spagetti-dev",
-                Category = ProjectCategory.Repo.ToSlug(),
+                Category = ProjectCategory.Software.ToSlug(),
                 TechTagsJson = """["C# 15",".NET 11","Native AOT","HTMX 4","Turso"]""",
                 FeaturedOrder = 1,
                 CreatedAt = now,

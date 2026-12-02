@@ -66,7 +66,7 @@ public sealed class BackupImportServiceTests
                 slug: "my-engine"
                 name: "My Engine"
                 tagline: "2D engine"
-                category: "beastcoast"
+                category: "games"
                 featured_order: 2
                 repo_url: "https://github.com/NickSpaghetti/my-engine"
                 tech_tags_json: "[\"C# 15\"]"

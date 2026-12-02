@@ -63,7 +63,7 @@ jobs:
           make check-migrations
 
       - name: Check OpenAPI backward compatibility on PRs
-        if: matrix.check == 'openapi-compat' && github.event_name == 'pull_request'
+        if: matrix.check == 'openapi-compat' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'breaking-api-change')
         run: |
           if git show "origin/${{ github.base_ref }}:contracts/openapi.json" > /tmp/base-openapi.json 2>/dev/null; then
             docker run --rm \
