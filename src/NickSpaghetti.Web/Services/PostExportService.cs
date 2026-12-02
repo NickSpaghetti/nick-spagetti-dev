@@ -53,70 +53,79 @@ public sealed partial class PostExportService(
             DateTimeOffset exportedAtUtc = timeProvider.GetUtcNow();
             string exportedAtIso = exportedAtUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
-            using MemoryStream ms = new();
-            using (ZipArchive archive = new(ms, ZipArchiveMode.Create, leaveOpen: true))
+            MemoryStream ms = new();
+            try
             {
-                ZipArchiveEntry manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
-                await using (Stream manifestStream = manifestEntry.Open())
-                await using (Utf8JsonWriter manifestWriter = new(manifestStream, new JsonWriterOptions { Indented = true }))
+                using (ZipArchive archive = new(ms, ZipArchiveMode.Create, leaveOpen: true))
                 {
-                    manifestWriter.WriteStartObject();
-                    manifestWriter.WriteString("schema", BackupSchema);
-                    manifestWriter.WriteNumber("formatVersion", CurrentFormatVersion);
-                    manifestWriter.WriteString("exportedAt", exportedAtIso);
-                    manifestWriter.WriteStartObject("counts");
-                    manifestWriter.WriteNumber("posts", posts.Count);
-                    manifestWriter.WriteNumber("projects", projects.Count);
-                    manifestWriter.WriteNumber("tags", tags.Count);
-                    manifestWriter.WriteEndObject();
-                    manifestWriter.WriteEndObject();
-                    await manifestWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    ZipArchiveEntry manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
+                    await using (Stream manifestStream = manifestEntry.Open())
+                    await using (Utf8JsonWriter manifestWriter = new(manifestStream, new JsonWriterOptions { Indented = true }))
+                    {
+                        manifestWriter.WriteStartObject();
+                        manifestWriter.WriteString("schema", BackupSchema);
+                        manifestWriter.WriteNumber("formatVersion", CurrentFormatVersion);
+                        manifestWriter.WriteString("exportedAt", exportedAtIso);
+                        manifestWriter.WriteStartObject("counts");
+                        manifestWriter.WriteNumber("posts", posts.Count);
+                        manifestWriter.WriteNumber("projects", projects.Count);
+                        manifestWriter.WriteNumber("tags", tags.Count);
+                        manifestWriter.WriteEndObject();
+                        manifestWriter.WriteEndObject();
+                        await manifestWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    }
+
+                    foreach (Post post in posts)
+                    {
+                        IReadOnlyList<string> tagNames = tagsByPost.TryGetValue(post.Id, out List<string>? found) ? found : [];
+                        string folder = (post.IsPublished == 1 ? BackupArchiveFolder.Published : BackupArchiveFolder.Drafts).ToFolderName();
+                        string entryPath = $"posts/{folder}/{post.Slug}.md";
+
+                        ZipArchiveEntry entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
+                        await using Stream entryStream = entry.Open();
+                        await using StreamWriter writer = new(entryStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                        await writer.WriteAsync(BuildPostMarkdown(post, tagNames)).ConfigureAwait(false);
+                    }
+
+                    foreach (Project project in projects)
+                    {
+                        string folder = (project.IsPublished == 1 ? BackupArchiveFolder.Published : BackupArchiveFolder.Drafts).ToFolderName();
+                        string entryPath = $"projects/{folder}/{project.Slug}.md";
+
+                        ZipArchiveEntry entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
+                        await using Stream entryStream = entry.Open();
+                        await using StreamWriter writer = new(entryStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                        await writer.WriteAsync(BuildProjectMarkdown(project)).ConfigureAwait(false);
+                    }
+
+                    ZipArchiveEntry tagsEntry = archive.CreateEntry("tags.json", CompressionLevel.Optimal);
+                    await using Stream tagsStream = tagsEntry.Open();
+                    await using Utf8JsonWriter jsonWriter = new(tagsStream, new JsonWriterOptions { Indented = true });
+                    jsonWriter.WriteStartArray();
+                    foreach (Tag tag in tags)
+                    {
+                        jsonWriter.WriteStartObject();
+                        jsonWriter.WriteString("id", tag.Id);
+                        jsonWriter.WriteString("name", tag.Name);
+                        jsonWriter.WriteString("slug", tag.Slug);
+                        jsonWriter.WriteString("createdAt", tag.CreatedAt);
+                        jsonWriter.WriteString("updatedAt", tag.UpdatedAt);
+                        jsonWriter.WriteEndObject();
+                    }
+
+                    jsonWriter.WriteEndArray();
+                    await jsonWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                foreach (Post post in posts)
-                {
-                    IReadOnlyList<string> tagNames = tagsByPost.TryGetValue(post.Id, out List<string>? found) ? found : [];
-                    string folder = (post.IsPublished == 1 ? BackupArchiveFolder.Published : BackupArchiveFolder.Drafts).ToFolderName();
-                    string entryPath = $"posts/{folder}/{post.Slug}.md";
-
-                    ZipArchiveEntry entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
-                    await using Stream entryStream = entry.Open();
-                    await using StreamWriter writer = new(entryStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                    await writer.WriteAsync(BuildPostMarkdown(post, tagNames)).ConfigureAwait(false);
-                }
-
-                foreach (Project project in projects)
-                {
-                    string folder = (project.IsPublished == 1 ? BackupArchiveFolder.Published : BackupArchiveFolder.Drafts).ToFolderName();
-                    string entryPath = $"projects/{folder}/{project.Slug}.md";
-
-                    ZipArchiveEntry entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
-                    await using Stream entryStream = entry.Open();
-                    await using StreamWriter writer = new(entryStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                    await writer.WriteAsync(BuildProjectMarkdown(project)).ConfigureAwait(false);
-                }
-
-                ZipArchiveEntry tagsEntry = archive.CreateEntry("tags.json", CompressionLevel.Optimal);
-                await using Stream tagsStream = tagsEntry.Open();
-                await using Utf8JsonWriter jsonWriter = new(tagsStream, new JsonWriterOptions { Indented = true });
-                jsonWriter.WriteStartArray();
-                foreach (Tag tag in tags)
-                {
-                    jsonWriter.WriteStartObject();
-                    jsonWriter.WriteString("id", tag.Id);
-                    jsonWriter.WriteString("name", tag.Name);
-                    jsonWriter.WriteString("slug", tag.Slug);
-                    jsonWriter.WriteString("createdAt", tag.CreatedAt);
-                    jsonWriter.WriteString("updatedAt", tag.UpdatedAt);
-                    jsonWriter.WriteEndObject();
-                }
-
-                jsonWriter.WriteEndArray();
-                await jsonWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
+                ms.Position = 0;
+                string timestamp = exportedAtUtc.ToString("yyyy-MM-ddTHH-mm-ssZ", CultureInfo.InvariantCulture);
+                return new ExportResult(new ExportedZip(ms, $"nick-spaghetti-backup-{timestamp}.zip"));
             }
-
-            string timestamp = exportedAtUtc.ToString("yyyy-MM-ddTHH-mm-ssZ", CultureInfo.InvariantCulture);
-            return new ExportResult(new ExportedZip(ms.ToArray(), $"nick-spaghetti-backup-{timestamp}.zip"));
+            catch
+            {
+                await ms.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

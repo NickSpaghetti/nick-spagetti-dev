@@ -122,7 +122,7 @@ internal static class AdminEndpoints
             ExportResult result = await exportService.ExportPostsZipAsync(ct).ConfigureAwait(false);
             return result switch
             {
-                ExportedZip zip => Results.File(zip.Bytes, "application/zip", zip.FileName),
+                ExportedZip zip => Results.File(zip.Content, "application/zip", zip.FileName),
                 PostDependencyException => Results.Problem("Failed to export backup archive.", statusCode: StatusCodes.Status500InternalServerError),
             };
         });

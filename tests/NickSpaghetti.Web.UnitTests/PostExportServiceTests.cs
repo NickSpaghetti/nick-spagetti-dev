@@ -94,7 +94,7 @@ public sealed class PostExportServiceTests
 
         Assert.Matches(@"^nick-spaghetti-backup-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.zip$", zip.FileName);
 
-        using MemoryStream ms = new(zip.Bytes);
+        await using Stream ms = zip.Content;
         using ZipArchive archive = new(ms, ZipArchiveMode.Read);
 
         ZipArchiveEntry? manifestEntry = archive.GetEntry("manifest.json");
