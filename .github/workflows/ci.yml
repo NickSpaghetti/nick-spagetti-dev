@@ -58,7 +58,9 @@ jobs:
         if: matrix.check == 'migrations'
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-        run: make check-migrations
+        run: |
+          mise exec -- dotnet build src/NickSpaghetti.Migrations/NickSpaghetti.Migrations.csproj
+          make check-migrations
 
       - name: Check OpenAPI backward compatibility on PRs
         if: matrix.check == 'openapi-compat' && github.event_name == 'pull_request'
