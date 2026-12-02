@@ -4,7 +4,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using NickSpaghetti.Web.DataAccess;
+using NickSpaghetti.Web.Extensions;
 using NickSpaghetti.Web.Models;
+using NickSpaghetti.Web.Models.Enums;
 using NickSpaghetti.Web.Models.Exceptions;
 using NickSpaghetti.Web.Models.Results;
 
@@ -74,7 +76,7 @@ public sealed partial class PostExportService(
                 foreach (Post post in posts)
                 {
                     IReadOnlyList<string> tagNames = tagsByPost.TryGetValue(post.Id, out List<string>? found) ? found : [];
-                    string folder = post.IsPublished == 1 ? "published" : "drafts";
+                    string folder = (post.IsPublished == 1 ? BackupArchiveFolder.Published : BackupArchiveFolder.Drafts).ToFolderName();
                     string entryPath = $"posts/{folder}/{post.Slug}.md";
 
                     ZipArchiveEntry entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
@@ -85,7 +87,7 @@ public sealed partial class PostExportService(
 
                 foreach (Project project in projects)
                 {
-                    string folder = project.IsPublished == 1 ? "published" : "drafts";
+                    string folder = (project.IsPublished == 1 ? BackupArchiveFolder.Published : BackupArchiveFolder.Drafts).ToFolderName();
                     string entryPath = $"projects/{folder}/{project.Slug}.md";
 
                     ZipArchiveEntry entry = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
@@ -133,7 +135,7 @@ public sealed partial class PostExportService(
         sb.AppendLine(CultureInfo.InvariantCulture, $"title: {QuoteYaml(post.Title)}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"summary: {QuoteYaml(post.Summary)}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"category: {QuoteYaml(post.Category)}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"status: {(post.IsPublished == 1 ? "published" : "draft")}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"status: {(post.IsPublished == 1 ? PostStatusFilter.Published : PostStatusFilter.Draft).ToQueryValue()}");
 
         if (!string.IsNullOrWhiteSpace(post.CoverImageUrl))
         {
@@ -186,7 +188,7 @@ public sealed partial class PostExportService(
         sb.AppendLine(CultureInfo.InvariantCulture, $"tagline: {QuoteYaml(project.Tagline)}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"category: {QuoteYaml(project.Category)}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"featured_order: {project.FeaturedOrder}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"status: {(project.IsPublished == 1 ? "published" : "draft")}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"status: {(project.IsPublished == 1 ? PostStatusFilter.Published : PostStatusFilter.Draft).ToQueryValue()}");
 
         if (!string.IsNullOrWhiteSpace(project.RepoUrl))
         {

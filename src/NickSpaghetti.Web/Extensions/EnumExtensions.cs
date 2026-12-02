@@ -130,6 +130,25 @@ public static class EnumExtensions
         return MarkdownImportKind.Auto;
     }
 
+    public static string ToFolderName(this BackupArchiveFolder folder) =>
+        folder.ToStringFast(useMetadataAttributes: true);
+
+    public static bool TryParseBackupArchiveFolder(ReadOnlySpan<char> value, out BackupArchiveFolder folder)
+    {
+        ReadOnlySpan<char> trimmed = value.Trim();
+        if (!trimmed.IsEmpty
+            && !IsNumericLike(trimmed)
+            && BackupArchiveFolderExtensions.TryParse(trimmed, out folder, ignoreCase: false, allowMatchingMetadataAttribute: true)
+            && BackupArchiveFolderExtensions.IsDefined(folder)
+            && trimmed.Equals(folder.ToFolderName(), StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        folder = default;
+        return false;
+    }
+
     private static bool IsNumericLike(ReadOnlySpan<char> value) =>
         value.Length > 0 && (char.IsAsciiDigit(value[0]) || value[0] == '-' || value[0] == '+');
 }

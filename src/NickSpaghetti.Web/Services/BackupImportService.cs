@@ -1272,7 +1272,7 @@ public sealed partial class BackupImportService(
         }
 
         bool validRoot = parts[0] is "posts" or "projects";
-        bool validFolder = parts[1] is "published" or "drafts";
+        bool validFolder = EnumExtensions.TryParseBackupArchiveFolder(parts[1], out _);
         bool validFile = parts[2].EndsWith(".md", StringComparison.OrdinalIgnoreCase) && parts[2].Length > 3;
         return validRoot && validFolder && validFile;
     }
