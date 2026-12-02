@@ -1,3 +1,3 @@
 namespace NickSpaghetti.Web.Models;
 
-public sealed record ExportedZip(byte[] Bytes, string FileName);
+public sealed record ExportedZip(Stream Content, string FileName);

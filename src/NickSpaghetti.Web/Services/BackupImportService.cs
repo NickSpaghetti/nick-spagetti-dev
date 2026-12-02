@@ -145,19 +145,19 @@ public sealed partial class BackupImportService(
 
                 string content = Encoding.UTF8.GetString(entryBuffer.GetBuffer(), 0, (int)entryBuffer.Length);
 
-                if (string.Equals(entryPath, "manifest.json", StringComparison.Ordinal))
+                if (string.Equals(entryPath, BackupFormat.ManifestEntry, StringComparison.Ordinal))
                 {
                     manifestJson = content;
                 }
-                else if (string.Equals(entryPath, "tags.json", StringComparison.Ordinal))
+                else if (string.Equals(entryPath, BackupFormat.TagsEntry, StringComparison.Ordinal))
                 {
                     tagsJson = content;
                 }
-                else if (entryPath.StartsWith("posts/", StringComparison.Ordinal))
+                else if (entryPath.StartsWith($"{BackupFormat.PostsRoot}/", StringComparison.Ordinal))
                 {
                     postFiles.Add((entryPath, content));
                 }
-                else if (entryPath.StartsWith("projects/", StringComparison.Ordinal))
+                else if (entryPath.StartsWith($"{BackupFormat.ProjectsRoot}/", StringComparison.Ordinal))
                 {
                     projectFiles.Add((entryPath, content));
                 }
@@ -566,59 +566,48 @@ public sealed partial class BackupImportService(
     {
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            BackupManifest? manifest = JsonSerializer.Deserialize(json, BackupJsonContext.Default.BackupManifest);
+            if (manifest is null)
             {
                 globalErrors.Add("manifest.json must be a JSON object.");
                 return null;
             }
 
-            JsonElement root = doc.RootElement;
-            string? schema = root.TryGetProperty("schema", out JsonElement schemaEl) && schemaEl.ValueKind == JsonValueKind.String
-                ? schemaEl.GetString()
-                : null;
-            if (!string.Equals(schema, PostExportService.BackupSchema, StringComparison.Ordinal))
+            if (!string.Equals(manifest.Schema, BackupFormat.Schema, StringComparison.Ordinal))
             {
-                globalErrors.Add($"Unsupported manifest.json schema '{schema ?? "(missing)"}'. Expected '{PostExportService.BackupSchema}'.");
+                globalErrors.Add($"Unsupported manifest.json schema '{manifest.Schema ?? "(missing)"}'. Expected '{BackupFormat.Schema}'.");
                 return null;
             }
 
-            if (!root.TryGetProperty("formatVersion", out JsonElement versionEl) || !versionEl.TryGetInt32(out int version))
+            if (manifest.FormatVersion != BackupFormat.CurrentFormatVersion)
             {
-                globalErrors.Add("manifest.json is missing integer 'formatVersion'.");
+                globalErrors.Add($"Unsupported backup formatVersion '{manifest.FormatVersion}'. Supported version: {BackupFormat.CurrentFormatVersion}.");
                 return null;
             }
 
-            if (version != PostExportService.CurrentFormatVersion)
-            {
-                globalErrors.Add($"Unsupported backup formatVersion '{version}'. Supported version: {PostExportService.CurrentFormatVersion}.");
-                return null;
-            }
-
-            string? exportedAt = root.TryGetProperty("exportedAt", out JsonElement exportedAtEl) && exportedAtEl.ValueKind == JsonValueKind.String
-                ? exportedAtEl.GetString()
-                : null;
-            if (string.IsNullOrWhiteSpace(exportedAt) || !DateTimeOffset.TryParse(exportedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _))
+            if (string.IsNullOrWhiteSpace(manifest.ExportedAt)
+                || !DateTimeOffset.TryParse(manifest.ExportedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _))
             {
                 globalErrors.Add("manifest.json 'exportedAt' must be a valid ISO-8601 timestamp.");
                 return null;
             }
 
-            if (!root.TryGetProperty("counts", out JsonElement countsEl) || countsEl.ValueKind != JsonValueKind.Object)
-            {
-                globalErrors.Add("manifest.json is missing 'counts' object.");
-                return null;
-            }
-
-            if (!countsEl.TryGetProperty("posts", out JsonElement postsEl) || !postsEl.TryGetInt32(out int postsCount) || postsCount < 0
-                || !countsEl.TryGetProperty("projects", out JsonElement projectsEl) || !projectsEl.TryGetInt32(out int projectsCount) || projectsCount < 0
-                || !countsEl.TryGetProperty("tags", out JsonElement tagsEl) || !tagsEl.TryGetInt32(out int tagsCount) || tagsCount < 0)
+            if (manifest.Counts is null
+                || manifest.Counts.Posts < 0
+                || manifest.Counts.Projects < 0
+                || manifest.Counts.Tags < 0)
             {
                 globalErrors.Add("manifest.json 'counts' must contain non-negative integers for posts, projects, and tags.");
                 return null;
             }
 
-            return new ImportManifestInfo(schema!, version, exportedAt, postsCount, projectsCount, tagsCount);
+            return new ImportManifestInfo(
+                manifest.Schema,
+                manifest.FormatVersion,
+                manifest.ExportedAt,
+                manifest.Counts.Posts,
+                manifest.Counts.Projects,
+                manifest.Counts.Tags);
         }
         catch (JsonException ex)
         {
@@ -636,33 +625,31 @@ public sealed partial class BackupImportService(
     {
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            List<BackupTagEntry>? items = JsonSerializer.Deserialize(json, BackupJsonContext.Default.ListBackupTagEntry);
+            if (items is null)
             {
                 globalErrors.Add("tags.json must be a JSON array.");
                 return;
             }
 
+            if (items.Count > MaxTags)
+            {
+                globalErrors.Add($"tags.json exceeds maximum allowed tag count ({MaxTags}).");
+                return;
+            }
+
             int index = 0;
-            foreach (JsonElement item in doc.RootElement.EnumerateArray())
+            foreach (BackupTagEntry? item in items)
             {
                 index++;
-                if (index > MaxTags)
-                {
-                    globalErrors.Add($"tags.json exceeds maximum allowed tag count ({MaxTags}).");
-                    return;
-                }
-
                 List<string> errors = [];
-                if (item.ValueKind != JsonValueKind.Object)
+                if (item is null)
                 {
                     results.Add(new ImportTagPreview($"(item #{index})", string.Empty, ImportItemStatus.Error, ["Tag entry must be a JSON object."]));
                     continue;
                 }
 
-                string name = item.TryGetProperty("name", out JsonElement nameEl) && nameEl.ValueKind == JsonValueKind.String
-                    ? (nameEl.GetString() ?? string.Empty).Trim()
-                    : string.Empty;
+                string name = (item.Name ?? string.Empty).Trim();
 
                 if (string.IsNullOrWhiteSpace(name) || name.Length > 48)
                 {
@@ -715,16 +702,16 @@ public sealed partial class BackupImportService(
             errors.Add(fmError);
         }
 
-        string slug = meta.GetValueOrDefault("slug", string.Empty).Trim().ToLowerInvariant();
+        string slug = meta.GetValueOrDefault(BackupFormat.Frontmatter.Slug, string.Empty).Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(slug))
         {
             slug = Path.GetFileNameWithoutExtension(sourcePath).Trim().ToLowerInvariant();
         }
 
-        string title = meta.GetValueOrDefault("title", string.Empty).Trim();
-        string summary = meta.GetValueOrDefault("summary", string.Empty).Trim();
-        string category = meta.GetValueOrDefault("category", string.Empty).Trim().ToLowerInvariant();
-        string? coverImageUrl = NormalizeOptional(meta.GetValueOrDefault("cover_image_url"));
+        string title = meta.GetValueOrDefault(BackupFormat.Frontmatter.Title, string.Empty).Trim();
+        string summary = meta.GetValueOrDefault(BackupFormat.Frontmatter.Summary, string.Empty).Trim();
+        string category = meta.GetValueOrDefault(BackupFormat.Frontmatter.Category, string.Empty).Trim().ToLowerInvariant();
+        string? coverImageUrl = NormalizeOptional(meta.GetValueOrDefault(BackupFormat.Frontmatter.CoverImageUrl));
 
         if (!IsValidSlug(slug))
         {
@@ -803,28 +790,28 @@ public sealed partial class BackupImportService(
             errors.Add(fmError);
         }
 
-        string slug = meta.GetValueOrDefault("slug", string.Empty).Trim().ToLowerInvariant();
+        string slug = meta.GetValueOrDefault(BackupFormat.Frontmatter.Slug, string.Empty).Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(slug))
         {
             slug = Path.GetFileNameWithoutExtension(sourcePath).Trim().ToLowerInvariant();
         }
 
-        string name = meta.GetValueOrDefault("name", string.Empty).Trim();
-        string tagline = meta.GetValueOrDefault("tagline", string.Empty).Trim();
-        string category = meta.GetValueOrDefault("category", string.Empty).Trim().ToLowerInvariant();
-        string? repoUrl = NormalizeOptional(meta.GetValueOrDefault("repo_url"));
-        string? liveUrl = NormalizeOptional(meta.GetValueOrDefault("live_url"));
-        string? coverImageUrl = NormalizeOptional(meta.GetValueOrDefault("cover_image_url"));
+        string name = meta.GetValueOrDefault(BackupFormat.Frontmatter.Name, string.Empty).Trim();
+        string tagline = meta.GetValueOrDefault(BackupFormat.Frontmatter.Tagline, string.Empty).Trim();
+        string category = meta.GetValueOrDefault(BackupFormat.Frontmatter.Category, string.Empty).Trim().ToLowerInvariant();
+        string? repoUrl = NormalizeOptional(meta.GetValueOrDefault(BackupFormat.Frontmatter.RepoUrl));
+        string? liveUrl = NormalizeOptional(meta.GetValueOrDefault(BackupFormat.Frontmatter.LiveUrl));
+        string? coverImageUrl = NormalizeOptional(meta.GetValueOrDefault(BackupFormat.Frontmatter.CoverImageUrl));
         long featuredOrder = defaultFeaturedOrder;
-        if (meta.TryGetValue("featured_order", out string? orderStr) && !string.IsNullOrWhiteSpace(orderStr))
+        if (meta.TryGetValue(BackupFormat.Frontmatter.FeaturedOrder, out string? orderStr) && !string.IsNullOrWhiteSpace(orderStr))
         {
             if (!long.TryParse(orderStr.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out featuredOrder))
             {
-                errors.Add($"Frontmatter 'featured_order' must be an integer (got '{orderStr}').");
+                errors.Add($"Frontmatter '{BackupFormat.Frontmatter.FeaturedOrder}' must be an integer (got '{orderStr}').");
             }
         }
 
-        string techTagsCsv = ParseTechTagsCsv(meta.GetValueOrDefault("tech_tags_json"), errors);
+        string techTagsCsv = ParseTechTagsCsv(meta.GetValueOrDefault(BackupFormat.Frontmatter.TechTagsJson), errors);
 
         if (!IsValidSlug(slug))
         {
@@ -1149,7 +1136,7 @@ public sealed partial class BackupImportService(
             string key = line[..colon].Trim();
             string rawValue = line[(colon + 1)..].Trim();
 
-            if (string.Equals(key, "tags", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(key, BackupFormat.Frontmatter.Tags, StringComparison.OrdinalIgnoreCase))
             {
                 tags.AddRange(ParseInlineYamlList(rawValue));
             }
@@ -1259,8 +1246,8 @@ public sealed partial class BackupImportService(
 
     private static bool IsAllowedArchivePath(string path)
     {
-        if (string.Equals(path, "manifest.json", StringComparison.Ordinal)
-            || string.Equals(path, "tags.json", StringComparison.Ordinal))
+        if (string.Equals(path, BackupFormat.ManifestEntry, StringComparison.Ordinal)
+            || string.Equals(path, BackupFormat.TagsEntry, StringComparison.Ordinal))
         {
             return true;
         }
@@ -1271,7 +1258,7 @@ public sealed partial class BackupImportService(
             return false;
         }
 
-        bool validRoot = parts[0] is "posts" or "projects";
+        bool validRoot = parts[0] is BackupFormat.PostsRoot or BackupFormat.ProjectsRoot;
         bool validFolder = EnumExtensions.TryParseBackupArchiveFolder(parts[1], out _);
         bool validFile = parts[2].EndsWith(".md", StringComparison.OrdinalIgnoreCase) && parts[2].Length > 3;
         return validRoot && validFolder && validFile;
