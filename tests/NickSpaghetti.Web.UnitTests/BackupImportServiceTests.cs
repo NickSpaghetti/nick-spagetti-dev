@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Models;
 using NickSpaghetti.Web.Models.Enums;
@@ -236,7 +238,7 @@ public sealed class BackupImportServiceTests
         ProjectService projectService = new(projectData, TimeProvider.System, NullLogger<ProjectService>.Instance);
         TagService tagService = new(tagData, TimeProvider.System, NullLogger<TagService>.Instance);
         AdminOrchestrationService adminOrchestration = new(postService, projectService, tagService);
-        BackupImportStore store = new(TimeProvider.System);
+        BackupImportStore store = new(TimeProvider.System, Options.Create(new BackupImportStoreOptions()));
         BackupImportService service = new(
             postData,
             projectData,

@@ -34,6 +34,7 @@ public static class ApplicationServiceCollectionExtensions
                 && string.Equals(configuration[ConfigurationKeys.AdminDevBypass], "true", StringComparison.OrdinalIgnoreCase);
         });
 
+        services.AddOptions<BackupImportStoreOptions>();
         services.AddSingleton<IAdminAuthService, AdminAuthService>();
         services.AddSingleton<BackupImportStore>();
         services.AddScoped<IPostService, PostService>();

@@ -6,6 +6,7 @@ using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Microsoft.Extensions.Logging;
+using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.DataAccess;
 using NickSpaghetti.Web.Dtos;
 using NickSpaghetti.Web.Extensions;
@@ -27,11 +28,12 @@ public sealed partial class BackupImportService(
     BackupImportStore store,
     ILogger<BackupImportService> logger) : IBackupImportService
 {
-    public const long MaxUploadBytes = 10 * 1024 * 1024;
-    public const long MaxUncompressedBytes = 25 * 1024 * 1024;
+    public static readonly long MaxUploadBytes = ByteSize.FromMegabytes(10);
+    public static readonly long MaxUncompressedBytes = ByteSize.FromMegabytes(25);
+    public static readonly long MultipartFormOverheadBytes = ByteSize.FromKilobytes(64);
     public const int MaxZipEntries = 500;
     public const int MaxTags = 200;
-    public const int MaxMarkdownFileBytes = 512 * 1024;
+    public static readonly long MaxMarkdownFileBytes = ByteSize.FromKilobytes(512);
     private const int MaxDiffLines = 80;
 
     private static readonly MarkdownPipeline AstPipeline = new MarkdownPipelineBuilder()

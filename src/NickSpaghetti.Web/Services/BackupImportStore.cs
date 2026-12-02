@@ -1,13 +1,14 @@
+using Microsoft.Extensions.Options;
+using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.Models;
 
 namespace NickSpaghetti.Web.Services;
 
-public sealed class BackupImportStore(TimeProvider timeProvider)
+public sealed class BackupImportStore(
+    TimeProvider timeProvider,
+    IOptions<BackupImportStoreOptions> options)
 {
-    private const int MaxEntries = 2;
-    private const long MaxTotalEstimatedBytes = 32 * 1024 * 1024;
-    private static readonly TimeSpan EntryTtl = TimeSpan.FromMinutes(15);
-
+    private readonly BackupImportStoreOptions _options = options.Value;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, StagedEntry> _entries = new(StringComparer.Ordinal);
     private long _totalEstimatedBytes;
@@ -15,13 +16,14 @@ public sealed class BackupImportStore(TimeProvider timeProvider)
     public void Save(string ownerSubject, BackupImportPreview preview)
     {
         DateTimeOffset now = timeProvider.GetUtcNow();
-        long estimatedBytes = EstimateBytes(preview);
+        long estimatedBytes = EstimateBytes(preview, _options.PerEntryOverheadBytes);
 
         lock (_gate)
         {
             PruneExpiredLocked(now);
 
-            while (_entries.Count >= MaxEntries || (_totalEstimatedBytes + estimatedBytes > MaxTotalEstimatedBytes && _entries.Count > 0))
+            while (_entries.Count >= _options.MaxEntries
+                || (_totalEstimatedBytes + estimatedBytes > _options.MaxTotalEstimatedBytes && _entries.Count > 0))
             {
                 if (!EvictOldestLocked())
                 {
@@ -34,7 +36,7 @@ public sealed class BackupImportStore(TimeProvider timeProvider)
                 _totalEstimatedBytes = Math.Max(0, _totalEstimatedBytes - replaced.EstimatedBytes);
             }
 
-            _entries[preview.ImportId] = new StagedEntry(ownerSubject, preview, estimatedBytes, now, now.Add(EntryTtl));
+            _entries[preview.ImportId] = new StagedEntry(ownerSubject, preview, estimatedBytes, now, now.Add(_options.EntryTtl));
             _totalEstimatedBytes += estimatedBytes;
         }
     }
@@ -107,7 +109,7 @@ public sealed class BackupImportStore(TimeProvider timeProvider)
         return false;
     }
 
-    private static long EstimateBytes(BackupImportPreview preview)
+    private static long EstimateBytes(BackupImportPreview preview, long overheadBytes)
     {
         long chars = 0;
         foreach (ImportPostPreview p in preview.Posts)
@@ -120,7 +122,7 @@ public sealed class BackupImportStore(TimeProvider timeProvider)
             chars += (p.DescriptionMarkdown?.Length ?? 0) + (p.Name?.Length ?? 0) + (p.Tagline?.Length ?? 0);
         }
 
-        return (chars * 2) + 4096;
+        return (chars * sizeof(char)) + overheadBytes;
     }
 
     private sealed record StagedEntry(

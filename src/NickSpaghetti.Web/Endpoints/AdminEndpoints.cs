@@ -135,14 +135,15 @@ internal static class AdminEndpoints
         {
             string subject = httpContext.Items[HttpContextItemKeys.AdminSubject] as string ?? "admin";
 
-            if (httpContext.Request.ContentLength is > BackupImportService.MaxUploadBytes + (64 * 1024))
+            long maxRequestBytes = BackupImportService.MaxUploadBytes + BackupImportService.MultipartFormOverheadBytes;
+            if (httpContext.Request.ContentLength is long contentLength && contentLength > maxRequestBytes)
             {
                 AntiforgeryTokenSet errTokens = antiforgery.GetAndStoreTokens(httpContext);
                 BackupImportPreview tooLarge = new(
                     NanoId.NewId(),
                     "(upload too large)",
                     null,
-                    [$"Uploaded file exceeds the maximum allowed size of {BackupImportService.MaxUploadBytes / (1024 * 1024)} MB."],
+                    [$"Uploaded file exceeds the maximum allowed size of {BackupImportService.MaxUploadBytes / ByteSize.BytesPerMegabyte} MB."],
                     [], [], []);
                 return Results.RazorSlice<AdminImportReconcile, AdminImportReconcileViewModel>(
                     new AdminImportReconcileViewModel(subject, errTokens.RequestToken ?? string.Empty, tooLarge));
@@ -151,7 +152,7 @@ internal static class AdminEndpoints
             IHttpMaxRequestBodySizeFeature? bodySizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
             if (bodySizeFeature is { IsReadOnly: false })
             {
-                bodySizeFeature.MaxRequestBodySize = BackupImportService.MaxUploadBytes + (64 * 1024);
+                bodySizeFeature.MaxRequestBodySize = maxRequestBytes;
             }
 
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
