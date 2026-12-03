@@ -95,6 +95,16 @@ jobs:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
           restore-keys: nuget-${{ runner.os }}-
+      - name: Pre-pull integration containers and warm dev image
+        run: |
+          set -euo pipefail
+          docker pull ghcr.io/tursodatabase/libsql-server:latest &
+          p1=$!
+          docker pull rustfs/rustfs:latest &
+          p2=$!
+          docker build --target dev -f src/NickSpaghetti.Web/Dockerfile . &
+          p3=$!
+          wait "$p1" "$p2" "$p3"
       - name: Run Aspire container integration tests
         run: make test-integration
 

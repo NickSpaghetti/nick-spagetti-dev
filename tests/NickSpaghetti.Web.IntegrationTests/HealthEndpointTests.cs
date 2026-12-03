@@ -18,7 +18,7 @@ public sealed partial class HealthEndpointTests
     public async Task WebContainer_WithSqld_ServesPagesAdminAuthCsrfAndSoftDelete()
     {
         using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        cts.CancelAfter(TimeSpan.FromMinutes(5));
+        cts.CancelAfter(TimeSpan.FromSeconds(90));
         CancellationToken ct = cts.Token;
 
         IDistributedApplicationTestingBuilder appHost =
