@@ -25,12 +25,7 @@ public static class AppVersion
             trimmed = trimmed[..plusIndex].Trim();
         }
 
-        if (trimmed.IsEmpty || trimmed.Equals("1.0.0", StringComparison.Ordinal))
-        {
-            return "dev";
-        }
-
-        return trimmed.ToString();
+        return trimmed.IsEmpty ? "dev" : trimmed.ToString();
     }
 
     public static string? BuildReleaseUrl(string display) =>

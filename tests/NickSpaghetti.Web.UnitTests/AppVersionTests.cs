@@ -9,14 +9,20 @@ public sealed class AppVersionTests
     [InlineData(null, "dev")]
     [InlineData("", "dev")]
     [InlineData("   ", "dev")]
-    [InlineData("1.0.0", "dev")]
-    [InlineData("1.0.0+abc1234", "dev")]
     [InlineData("dev", "dev")]
     [InlineData("v0.4.2", "v0.4.2")]
     [InlineData("v0.4.2+913920b", "v0.4.2")]
+    [InlineData("v1.0.0", "v1.0.0")]
     public void Normalize_ResolvesExpectedDisplayVersion(string? raw, string expected)
     {
         Assert.Equal(expected, AppVersion.Normalize(raw));
+    }
+
+    [Fact]
+    public void Display_DefaultsToDevInUntaggedBuilds()
+    {
+        Assert.Equal("dev", AppVersion.Display);
+        Assert.Null(AppVersion.ReleaseUrl);
     }
 
     [Fact]
