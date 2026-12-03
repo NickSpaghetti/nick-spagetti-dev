@@ -68,7 +68,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build linux/amd64 Native AOT prod image for Azure Container Apps
-        run: make build DOCKER_PLATFORM=linux/amd64
+        run: make build DOCKER_PLATFORM=linux/amd64 APP_VERSION=${{ env.RELEASE_TAG }}
 
       - name: Push immutable SHA tag
         run: make push IMAGE_VERSION=${{ env.IMAGE_VERSION }}

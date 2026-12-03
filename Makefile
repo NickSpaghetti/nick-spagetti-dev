@@ -4,6 +4,7 @@ REGISTRY_URL = ghcr.io/${IMAGE_OWNER}
 IMAGE_NAME ?= ${PROJECT_NAME}
 RELEASE_TAG ?= v0
 IMAGE_VERSION ?= local
+APP_VERSION ?= dev
 IMAGE_FULL_NAME = ${REGISTRY_URL}/${IMAGE_NAME}
 DOCKERFILE ?= src/NickSpaghetti.Web/Dockerfile
 HOST_ARCH := $(shell uname -m)
@@ -19,6 +20,7 @@ BUILD_DEP := $(if $(filter 1 true,$(SKIP_BUILD)),,build)
 define build_image_by_spec
 	@DOCKER_BUILDKIT=1 docker build \
 		--platform ${DOCKER_PLATFORM} \
+		--build-arg APP_VERSION=${APP_VERSION} \
 		-f ${DOCKERFILE} \
 		--target $1 \
 		-t $2 \
