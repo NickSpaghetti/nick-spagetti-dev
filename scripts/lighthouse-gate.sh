@@ -51,7 +51,7 @@ curl -fsS -X POST "http://127.0.0.1:${SQLD_PORT}/v2/pipeline" \
       {"type":"execute","stmt":{"sql":"CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL, body_markdown TEXT NOT NULL, category TEXT NOT NULL, cover_image_url TEXT NULL, published_at TEXT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_published INTEGER NOT NULL, is_deleted INTEGER NOT NULL DEFAULT 0, deleted_at TEXT NULL)"}},
       {"type":"execute","stmt":{"sql":"CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, tagline TEXT NOT NULL, description_markdown TEXT NOT NULL, repo_url TEXT NULL, live_url TEXT NULL, category TEXT NOT NULL, tech_tags_json TEXT NOT NULL, featured_order INTEGER NOT NULL, cover_image_url TEXT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_published INTEGER NOT NULL, is_deleted INTEGER NOT NULL DEFAULT 0, deleted_at TEXT NULL)"}},
       {"type":"execute","stmt":{"sql":"INSERT INTO posts (id, slug, title, summary, body_markdown, category, published_at, created_at, updated_at, is_published, is_deleted) VALUES (\u0027lhpost000001\u0027, \u0027hello-beastcoast\u0027, \u0027Building on .NET 11 Native AOT\u0027, \u0027Devlog summary.\u0027, \u0027# Hello\u0027, \u0027devlog\u0027, \u00272026-11-30T00:00:00Z\u0027, \u00272026-11-30T00:00:00Z\u0027, \u00272026-11-30T00:00:00Z\u0027, 1, 0)"}},
-      {"type":"execute","stmt":{"sql":"INSERT INTO projects (id, slug, name, tagline, description_markdown, repo_url, category, tech_tags_json, featured_order, created_at, updated_at, is_published, is_deleted) VALUES (\u0027lhproj000001\u0027, \u0027nick-spagetti-dev\u0027, \u0027nick-spagetti-dev\u0027, \u0027Portfolio and BeastCoast devlog.\u0027, \u0027Desc\u0027, \u0027https://github.com/NickSpaghetti/nick-spagetti-dev\u0027, \u0027repo\u0027, \u0027[\"C# 15\",\"HTMX 4\"]\u0027, 1, \u00272026-11-30T00:00:00Z\u0027, \u00272026-11-30T00:00:00Z\u0027, 1, 0)"}},
+      {"type":"execute","stmt":{"sql":"INSERT INTO projects (id, slug, name, tagline, description_markdown, repo_url, category, tech_tags_json, featured_order, created_at, updated_at, is_published, is_deleted) VALUES (\u0027lhproj000001\u0027, \u0027nick-spagetti-dev\u0027, \u0027nick-spagetti-dev\u0027, \u0027Portfolio and BeastCoast devlog.\u0027, \u0027Desc\u0027, \u0027https://github.com/NickSpaghetti/nick-spagetti-dev\u0027, \u0027software\u0027, \u0027[\"C# 15\",\"HTMX 4\"]\u0027, 1, \u00272026-11-30T00:00:00Z\u0027, \u00272026-11-30T00:00:00Z\u0027, 1, 0)"}},
       {"type":"close"}
     ]
   }' >/dev/null
@@ -85,21 +85,28 @@ LH_DEBUG_PORT="$((9300 + (RANDOM % 400)))"
 "$CHROME_BIN" \
   --headless=new \
   --no-sandbox \
+  --no-first-run \
+  --no-default-browser-check \
   --disable-gpu \
   --disable-dev-shm-usage \
   --disable-extensions \
+  --remote-debugging-address=127.0.0.1 \
   --remote-debugging-port="$LH_DEBUG_PORT" \
   --user-data-dir="${TMP_DIR}/lh-chrome" \
-  about:blank >/dev/null 2>&1 &
+  about:blank >"${TMP_DIR}/chrome.log" 2>&1 &
 LH_CHROME_PID=$!
 
-for _ in $(seq 1 60); do
+for _ in $(seq 1 120); do
   if curl -fsS "http://127.0.0.1:${LH_DEBUG_PORT}/json/version" >/dev/null 2>&1; then
     break
   fi
   sleep 0.25
 done
-curl -fsS "http://127.0.0.1:${LH_DEBUG_PORT}/json/version" >/dev/null
+if ! curl -fsS "http://127.0.0.1:${LH_DEBUG_PORT}/json/version" >/dev/null; then
+  echo "Headless Chrome failed to open CDP port ${LH_DEBUG_PORT}. Log:" >&2
+  cat "${TMP_DIR}/chrome.log" >&2 || true
+  exit 1
+fi
 
 # Take the median of 3 Lighthouse runs to eliminate single-run shared-runner CPU spikes
 # while still strictly enforcing all performance/TBT/LCP gates.
