@@ -59,10 +59,11 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
         ILocator postForm = page.Locator("form[action='/admin/posts']");
         Assert.True(await postForm.Locator("input[name='saveAsDraft']").IsCheckedAsync());
 
-        // HTMX live Markdown preview
-        await postForm.Locator("textarea[name='bodyMarkdown']").FillAsync("## E2E Preview Heading");
+        // HTMX live Markdown preview (including Prism syntax highlighting on swapped HTML)
+        await postForm.Locator("textarea[name='bodyMarkdown']").FillAsync("## E2E Preview Heading\n\n```csharp\npublic sealed class Demo {}\n```");
         await page.WaitForSelectorAsync("#markdown-preview h2");
         Assert.Equal("E2E Preview Heading", (await page.Locator("#markdown-preview h2").TextContentAsync())?.Trim());
+        await page.WaitForSelectorAsync("#markdown-preview pre code .token.keyword");
 
         // Tag autocomplete (# prefix regression + invalid tag error + new tag creation)
         ILocator tagInput = postForm.Locator("[data-tag-input]");
