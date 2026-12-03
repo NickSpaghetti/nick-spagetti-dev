@@ -9,7 +9,11 @@ function highlightSwappedTarget(event) {
     return;
   }
 
-  var target = event && event.detail && event.detail.target ? event.detail.target : event.target;
+  var detail = event && event.detail ? event.detail : null;
+  var target = (detail && detail.ctx && detail.ctx.target)
+    || (detail && detail.target)
+    || document.body;
+
   if (target && target instanceof Element) {
     window.Prism.highlightAllUnder(target);
   }
