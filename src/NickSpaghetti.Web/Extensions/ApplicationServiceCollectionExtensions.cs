@@ -34,6 +34,24 @@ public static class ApplicationServiceCollectionExtensions
                 && string.Equals(configuration[ConfigurationKeys.AdminDevBypass], "true", StringComparison.OrdinalIgnoreCase);
         });
 
+        services.AddOptions<EdgeCachePurgeOptions>().Configure(options =>
+        {
+            options.ZoneId = configuration[ConfigurationKeys.CloudflareZoneId];
+            options.ApiToken = configuration[ConfigurationKeys.CloudflareCachePurgeToken];
+            string? configuredSite = configuration[ConfigurationKeys.SiteUrl];
+            if (!string.IsNullOrWhiteSpace(configuredSite)
+                && Uri.TryCreate(configuredSite.Trim(), UriKind.Absolute, out Uri? uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                options.CanonicalOrigin = uri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+            }
+        });
+
+        services.AddHttpClient<IEdgeCachePurger, CloudflareEdgeCachePurger>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(5);
+        });
+
         services.AddOptions<BackupImportStoreOptions>();
         services.AddSingleton<IAdminAuthService, AdminAuthService>();
         services.AddSingleton<BackupImportStore>();
