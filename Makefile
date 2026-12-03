@@ -28,7 +28,15 @@ define build_image_by_spec
 endef
 
 .DEFAULT_GOAL := build
-.PHONY: help build build-dev build-stage remove which-image start run shell test test-integration test-perf bench-worst-case test-contracts test-lighthouse test-e2e openapi-generate push release-image release migrate-add migrate-script check-migrations install-hooks
+.PHONY: help vendor build build-dev build-stage remove which-image start run shell test test-integration test-perf bench-worst-case test-contracts test-lighthouse test-e2e openapi-generate push release-image release migrate-add migrate-script check-migrations install-hooks
+
+vendor:				## Fetch pinned frontend assets (Prism.js) locally via Bun container
+	@mkdir -p src/NickSpaghetti.Web/wwwroot/js/prism
+	@docker run --rm -u "$$(id -u):$$(id -g)" \
+		-v "$$(pwd)/assets:/assets:ro" \
+		-v "$$(pwd)/src/NickSpaghetti.Web/wwwroot/js/prism:/out" \
+		oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b \
+		sh -c "mkdir -p /tmp/a && cp /assets/package.json /assets/bun.lock /tmp/a/ && cd /tmp/a && bun install --frozen-lockfile --ignore-scripts && cp node_modules/prismjs/components/prism-*.min.js /out/ && cp node_modules/prismjs/plugins/autoloader/prism-autoloader.min.js /out/"
 
 help:				## Show help menu
 	@grep -E '^[a-zA-Z_\%-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-30s\033[0m %s\n", $$1, $$2}'

@@ -31,6 +31,9 @@ jobs:
             needs_dotnet: false
             needs_mise: true
             fetch_depth: 0
+          - check: vendor-audit
+            needs_dotnet: false
+            fetch_depth: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,6 +83,15 @@ jobs:
           else
             mise exec -- gitleaks git --redact --log-opts="HEAD~1..HEAD"
           fi
+
+      - name: Audit pinned frontend assets (bun audit)
+        if: matrix.check == 'vendor-audit'
+        run: |
+          docker run --rm \
+            -v "$(pwd)/assets:/assets:ro" \
+            -w /assets \
+            oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b \
+            bun audit --audit-level=moderate
 
   integration-tests:
     name: Aspire Integration Tests

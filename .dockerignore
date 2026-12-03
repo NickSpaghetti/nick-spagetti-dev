@@ -8,6 +8,8 @@
 artifacts/
 **/publish
 **/TestResults
+**/node_modules
+src/NickSpaghetti.Web/wwwroot/js/prism/
 docs/
 infra/
 .github/
