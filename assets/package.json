@@ -1,0 +1,7 @@
+{
+  "name": "nick-spagetti-dev-assets",
+  "private": true,
+  "dependencies": {
+    "prismjs": "1.30.0"
+  }
+}

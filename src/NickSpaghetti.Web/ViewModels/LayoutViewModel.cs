@@ -8,4 +8,5 @@ public readonly record struct LayoutViewModel(
     NavSection ActiveNav,
     bool LoadHtmx = false,
     string? OgImageUrl = null,
-    string OgType = "website");
+    string OgType = "website",
+    bool LoadCodeHighlight = false);

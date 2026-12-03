@@ -639,6 +639,70 @@ select option {
   color: inherit;
 }
 
+/* Syntax highlighting (Prism.js tokens on dark --code-bg, WCAG AA contrast) */
+.prose pre .token.comment,
+.prose pre .token.prolog,
+.prose pre .token.doctype,
+.prose pre .token.cdata {
+  color: #9e9b90;
+  font-style: italic;
+}
+
+.prose pre .token.punctuation {
+  color: #c7c4b8;
+}
+
+.prose pre .token.property,
+.prose pre .token.tag,
+.prose pre .token.boolean,
+.prose pre .token.number,
+.prose pre .token.constant,
+.prose pre .token.symbol,
+.prose pre .token.deleted {
+  color: #f0c674;
+}
+
+.prose pre .token.selector,
+.prose pre .token.attr-name,
+.prose pre .token.string,
+.prose pre .token.char,
+.prose pre .token.builtin,
+.prose pre .token.inserted {
+  color: #a6db9b;
+}
+
+.prose pre .token.operator,
+.prose pre .token.entity,
+.prose pre .token.url {
+  color: #d6b8ff;
+}
+
+.prose pre .token.atrule,
+.prose pre .token.attr-value,
+.prose pre .token.keyword {
+  color: #ff9e8a;
+}
+
+.prose pre .token.function,
+.prose pre .token.class-name {
+  color: #8cc4ff;
+}
+
+.prose pre .token.regex,
+.prose pre .token.important,
+.prose pre .token.variable {
+  color: #f5b971;
+}
+
+.prose pre .token.important,
+.prose pre .token.bold {
+  font-weight: 700;
+}
+
+.prose pre .token.italic {
+  font-style: italic;
+}
+
 .prose img,
 .prose video {
   max-width: 100%;

@@ -1,6 +1,19 @@
 # syntax=docker/dockerfile:1
 
 # ==============================================================================
+# Stage 0: assets
+# Build-time frontend asset fetch with Bun 1.4.5 (digest-pinned, --frozen-lockfile,
+# --ignore-scripts). Zero Bun/Node or node_modules ever enter the prod image.
+# ==============================================================================
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS assets
+WORKDIR /assets
+COPY assets/package.json assets/bun.lock ./
+RUN bun install --frozen-lockfile --ignore-scripts && \
+    mkdir -p /out/prism && \
+    cp node_modules/prismjs/components/prism-*.min.js /out/prism/ && \
+    cp node_modules/prismjs/plugins/autoloader/prism-autoloader.min.js /out/prism/
+
+# ==============================================================================
 # Stage 1: dev
 # Minimal .NET 11 SDK for containerized local dev (dotnet watch via Aspire).
 # No clang/AOT toolchain installed.
@@ -20,6 +33,7 @@ RUN dotnet restore src/NickSpaghetti.Web/NickSpaghetti.Web.csproj
 
 COPY src/NickSpaghetti.ServiceDefaults/ src/NickSpaghetti.ServiceDefaults/
 COPY src/NickSpaghetti.Web/ src/NickSpaghetti.Web/
+COPY --from=assets /out/prism src/NickSpaghetti.Web/wwwroot/js/prism/
 
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "watch", "--non-interactive", "run", "--project", "src/NickSpaghetti.Web/NickSpaghetti.Web.csproj", "--no-launch-profile"]
@@ -67,6 +81,7 @@ WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080
 
 COPY --from=build /app/publish ./
+COPY --from=assets /out/prism ./wwwroot/js/prism/
 
 USER $APP_UID
 EXPOSE 8080

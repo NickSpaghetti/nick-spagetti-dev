@@ -140,7 +140,7 @@ public sealed class ProdAppFixture : IAsyncLifetime
         List<string> statements = SplitSqlStatements(migrationSql);
         statements.Add("""
             INSERT INTO posts (id, slug, title, summary, body_markdown, category, published_at, created_at, updated_at, is_published, is_deleted)
-            VALUES ('e2epost00001', 'hello-beastcoast', 'Building on .NET 11 Native AOT', 'First devlog summary.', '# Hello BeastCoast\n\nSeeded for E2E.', 'devlog', '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z', 1, 0)
+            VALUES ('e2epost00001', 'hello-beastcoast', 'Building on .NET 11 Native AOT', 'First devlog summary.', '# Hello BeastCoast' || char(10) || char(10) || 'Seeded for E2E.' || char(10) || char(10) || '```rust' || char(10) || 'fn main() { println!("hi"); }' || char(10) || '```', 'devlog', '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z', 1, 0)
             """);
         statements.Add("""
             INSERT INTO projects (id, slug, name, tagline, description_markdown, repo_url, category, tech_tags_json, featured_order, created_at, updated_at, is_published, is_deleted)
