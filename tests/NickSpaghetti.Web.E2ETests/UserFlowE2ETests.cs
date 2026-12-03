@@ -41,10 +41,12 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
         await page.Locator("a.wii-channel[href='/posts/hello-beastcoast']").ClickAsync();
         await page.WaitForURLAsync("**/posts/hello-beastcoast");
         Assert.Contains("#dotnet", await page.Locator(".tag-row").TextContentAsync(), StringComparison.Ordinal);
+        await page.WaitForSelectorAsync(".prose pre code .token.keyword");
 
-        // /about
+        // /about (verifies Prism is not loaded on pages without code blocks)
         await page.GotoAsync($"{fixture.BaseUrl}/about");
         Assert.Equal("About", (await page.Locator("h1").TextContentAsync())?.Trim());
+        Assert.Equal(0, await page.Locator("script[src*='prism']").CountAsync());
     }
 
     [Fact]

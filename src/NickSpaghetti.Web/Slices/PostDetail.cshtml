@@ -43,5 +43,6 @@
         Model.Summary,
         NavSection.Devlogs,
         OgImageUrl: Model.CoverImageUrl,
-        OgType: "article");
+        OgType: "article",
+        LoadCodeHighlight: Model.RenderedHtml.Contains("<code class=\"language-", StringComparison.Ordinal));
 }
