@@ -204,6 +204,7 @@ internal static class AdminEndpoints
             HttpContext httpContext,
             IAntiforgery antiforgery,
             IBackupImportService importService,
+            IEdgeCachePurger edgeCachePurger,
             CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
@@ -237,11 +238,16 @@ internal static class AdminEndpoints
             ImportApplySelection selection = new(selectedTags, selectedProjects, projectResolutions, selectedPosts, postResolutions);
             BackupImportApplyResult result = await importService.ApplyAsync(subject, importId, selection, ct).ConfigureAwait(false);
 
+            if (result.PostsCreated > 0 || result.PostsOverwritten > 0 || result.ProjectsCreated > 0 || result.ProjectsOverwritten > 0 || result.TagsCreated > 0)
+            {
+                await edgeCachePurger.PurgeHostAsync(ct).ConfigureAwait(false);
+            }
+
             return Results.RazorSlice<AdminImportResult, AdminImportResultViewModel>(
                 new AdminImportResultViewModel(subject, result));
         });
 
-        adminUi.MapPost("/posts", async (HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, CancellationToken ct) =>
+        adminUi.MapPost("/posts", async (HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -250,6 +256,11 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             AdminPostMutationResult result = await adminService.CreatePostWithTagsAsync(ReadPostForm(form), form["tags"].ToString(), ct).ConfigureAwait(false);
+            if (result.Value is Post created)
+            {
+                await PurgePostCacheAsync(edgeCachePurger, created, ct).ConfigureAwait(false);
+            }
+
             return MapAdminPostMutation(result);
         });
 
@@ -267,7 +278,7 @@ internal static class AdminEndpoints
             };
         });
 
-        adminUi.MapPost("/posts/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, CancellationToken ct) =>
+        adminUi.MapPost("/posts/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -276,10 +287,15 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             AdminPostMutationResult result = await adminService.UpdatePostWithTagsAsync(id, ReadPostForm(form), form["tags"].ToString(), ct).ConfigureAwait(false);
+            if (result.Value is Post updated)
+            {
+                await PurgePostCacheAsync(edgeCachePurger, updated, ct).ConfigureAwait(false);
+            }
+
             return MapAdminPostMutation(result);
         });
 
-        adminUi.MapPost("/posts/{id}/delete", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, CancellationToken ct) =>
+        adminUi.MapPost("/posts/{id}/delete", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IAdminOrchestrationService adminService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -288,6 +304,11 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             DeletePostResult result = await adminService.DeletePostConfirmedAsync(id, form["confirmTitle"].ToString(), ct).ConfigureAwait(false);
+            if (result.Value is DeletedResult)
+            {
+                await edgeCachePurger.PurgeHostAsync(ct).ConfigureAwait(false);
+            }
+
             return result switch
             {
                 DeletedResult => Results.Redirect("/admin"),
@@ -297,7 +318,7 @@ internal static class AdminEndpoints
             };
         });
 
-        adminUi.MapPost("/tags", async (HttpContext httpContext, IAntiforgery antiforgery, ITagService tagService, CancellationToken ct) =>
+        adminUi.MapPost("/tags", async (HttpContext httpContext, IAntiforgery antiforgery, ITagService tagService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -306,10 +327,15 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             TagResult result = await tagService.CreateAsync(form["name"].ToString(), ct).ConfigureAwait(false);
+            if (result.Value is Tag)
+            {
+                await edgeCachePurger.PurgeHostAsync(ct).ConfigureAwait(false);
+            }
+
             return MapTagMutation(result);
         });
 
-        adminUi.MapPost("/tags/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, ITagService tagService, CancellationToken ct) =>
+        adminUi.MapPost("/tags/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, ITagService tagService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -318,10 +344,15 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             TagResult result = await tagService.UpdateAsync(id, form["name"].ToString(), ct).ConfigureAwait(false);
+            if (result.Value is Tag)
+            {
+                await edgeCachePurger.PurgeHostAsync(ct).ConfigureAwait(false);
+            }
+
             return MapTagMutation(result);
         });
 
-        adminUi.MapPost("/tags/{id}/delete", async (string id, HttpContext httpContext, IAntiforgery antiforgery, ITagService tagService, CancellationToken ct) =>
+        adminUi.MapPost("/tags/{id}/delete", async (string id, HttpContext httpContext, IAntiforgery antiforgery, ITagService tagService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -329,6 +360,11 @@ internal static class AdminEndpoints
             }
 
             DeleteTagResult result = await tagService.DeleteAsync(id, ct).ConfigureAwait(false);
+            if (result.Value is DeletedResult)
+            {
+                await edgeCachePurger.PurgeHostAsync(ct).ConfigureAwait(false);
+            }
+
             return result switch
             {
                 DeletedResult => Results.Redirect("/admin?tab=tags"),
@@ -338,7 +374,7 @@ internal static class AdminEndpoints
             };
         });
 
-        adminUi.MapPost("/projects", async (HttpContext httpContext, IAntiforgery antiforgery, IProjectService projectService, CancellationToken ct) =>
+        adminUi.MapPost("/projects", async (HttpContext httpContext, IAntiforgery antiforgery, IProjectService projectService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -347,6 +383,11 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             ProjectResult result = await projectService.CreateAsync(ReadProjectForm(form), ct).ConfigureAwait(false);
+            if (result.Value is Project created)
+            {
+                await PurgeProjectCacheAsync(edgeCachePurger, created, ct).ConfigureAwait(false);
+            }
+
             return MapProjectMutation(result);
         });
 
@@ -363,7 +404,7 @@ internal static class AdminEndpoints
             };
         });
 
-        adminUi.MapPost("/projects/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IProjectService projectService, CancellationToken ct) =>
+        adminUi.MapPost("/projects/{id}/edit", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IProjectService projectService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -372,10 +413,15 @@ internal static class AdminEndpoints
 
             IFormCollection form = await httpContext.Request.ReadFormAsync(ct).ConfigureAwait(false);
             ProjectResult result = await projectService.UpdateAsync(id, ReadProjectForm(form), ct).ConfigureAwait(false);
+            if (result.Value is Project updated)
+            {
+                await PurgeProjectCacheAsync(edgeCachePurger, updated, ct).ConfigureAwait(false);
+            }
+
             return MapProjectMutation(result);
         });
 
-        adminUi.MapPost("/projects/{id}/delete", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IProjectService projectService, CancellationToken ct) =>
+        adminUi.MapPost("/projects/{id}/delete", async (string id, HttpContext httpContext, IAntiforgery antiforgery, IProjectService projectService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             if (!await ValidateCsrfAsync(httpContext, antiforgery).ConfigureAwait(false))
             {
@@ -383,6 +429,11 @@ internal static class AdminEndpoints
             }
 
             DeleteProjectResult result = await projectService.DeleteAsync(id, ct).ConfigureAwait(false);
+            if (result.Value is DeletedResult)
+            {
+                await edgeCachePurger.PurgeHostAsync(ct).ConfigureAwait(false);
+            }
+
             return result switch
             {
                 DeletedResult => Results.Redirect("/admin?tab=projects"),
@@ -396,9 +447,14 @@ internal static class AdminEndpoints
         RouteGroupBuilder adminApi = app.MapGroup("/api/admin")
             .AddEndpointFilter(RequireBearerTokenAsync);
 
-        adminApi.MapPost("/posts", async (CreatePostRequest request, IPostService postService, CancellationToken ct) =>
+        adminApi.MapPost("/posts", async (CreatePostRequest request, IPostService postService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             PostResult result = await postService.CreateAsync(request, ct).ConfigureAwait(false);
+            if (result.Value is Post created)
+            {
+                await PurgePostCacheAsync(edgeCachePurger, created, ct).ConfigureAwait(false);
+            }
+
             return result switch
             {
                 Post post => Results.Created($"/posts/{post.Slug}", PostDto.FromModel(post)),
@@ -409,9 +465,14 @@ internal static class AdminEndpoints
             };
         }).Produces(StatusCodes.Status401Unauthorized);
 
-        adminApi.MapPut("/posts/{id}", async (string id, CreatePostRequest request, IPostService postService, CancellationToken ct) =>
+        adminApi.MapPut("/posts/{id}", async (string id, CreatePostRequest request, IPostService postService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             PostResult result = await postService.UpdateAsync(id, request, ct).ConfigureAwait(false);
+            if (result.Value is Post updated)
+            {
+                await PurgePostCacheAsync(edgeCachePurger, updated, ct).ConfigureAwait(false);
+            }
+
             return result switch
             {
                 Post post => Results.Json(PostDto.FromModel(post), AppJsonContext.Default.PostDto),
@@ -422,9 +483,14 @@ internal static class AdminEndpoints
             };
         }).Produces(StatusCodes.Status401Unauthorized);
 
-        adminApi.MapDelete("/posts/{id}", async (string id, IPostService postService, CancellationToken ct) =>
+        adminApi.MapDelete("/posts/{id}", async (string id, IPostService postService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             DeletePostResult result = await postService.DeleteAsync(id, ct).ConfigureAwait(false);
+            if (result.Value is DeletedResult)
+            {
+                await edgeCachePurger.PurgeHostAsync(ct).ConfigureAwait(false);
+            }
+
             return result switch
             {
                 DeletedResult deleted => Results.Json(deleted, AppJsonContext.Default.DeletedResult),
@@ -434,9 +500,14 @@ internal static class AdminEndpoints
             };
         }).Produces(StatusCodes.Status401Unauthorized);
 
-        adminApi.MapPost("/projects", async (CreateProjectRequest request, IProjectService projectService, CancellationToken ct) =>
+        adminApi.MapPost("/projects", async (CreateProjectRequest request, IProjectService projectService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             ProjectResult result = await projectService.CreateAsync(request, ct).ConfigureAwait(false);
+            if (result.Value is Project created)
+            {
+                await PurgeProjectCacheAsync(edgeCachePurger, created, ct).ConfigureAwait(false);
+            }
+
             return result switch
             {
                 Project project => Results.Created($"/projects/{project.Slug}", ProjectDto.FromModel(project)),
@@ -446,9 +517,14 @@ internal static class AdminEndpoints
             };
         }).Produces(StatusCodes.Status401Unauthorized);
 
-        adminApi.MapPut("/projects/{id}", async (string id, CreateProjectRequest request, IProjectService projectService, CancellationToken ct) =>
+        adminApi.MapPut("/projects/{id}", async (string id, CreateProjectRequest request, IProjectService projectService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             ProjectResult result = await projectService.UpdateAsync(id, request, ct).ConfigureAwait(false);
+            if (result.Value is Project updated)
+            {
+                await PurgeProjectCacheAsync(edgeCachePurger, updated, ct).ConfigureAwait(false);
+            }
+
             return result switch
             {
                 Project project => Results.Json(ProjectDto.FromModel(project), AppJsonContext.Default.ProjectDto),
@@ -459,9 +535,14 @@ internal static class AdminEndpoints
             };
         }).Produces(StatusCodes.Status401Unauthorized);
 
-        adminApi.MapDelete("/projects/{id}", async (string id, IProjectService projectService, CancellationToken ct) =>
+        adminApi.MapDelete("/projects/{id}", async (string id, IProjectService projectService, IEdgeCachePurger edgeCachePurger, CancellationToken ct) =>
         {
             DeleteProjectResult result = await projectService.DeleteAsync(id, ct).ConfigureAwait(false);
+            if (result.Value is DeletedResult)
+            {
+                await edgeCachePurger.PurgeHostAsync(ct).ConfigureAwait(false);
+            }
+
             return result switch
             {
                 DeletedResult deleted => Results.Json(deleted, AppJsonContext.Default.DeletedResult),
@@ -470,6 +551,45 @@ internal static class AdminEndpoints
                 ProjectDependencyException => Results.Problem("Failed to delete project.", statusCode: StatusCodes.Status500InternalServerError),
             };
         }).Produces(StatusCodes.Status401Unauthorized);
+    }
+
+    private static ValueTask PurgePostCacheAsync(IEdgeCachePurger purger, Post post, CancellationToken ct)
+    {
+        List<string> paths =
+        [
+            "/",
+            "/devlogs",
+            $"/posts/{post.Slug}",
+            "/rss.xml",
+            "/sitemap.xml",
+            "/api/posts",
+        ];
+
+        foreach (PostCategory category in PostCategoryExtensions.GetValues())
+        {
+            paths.Add($"/devlogs?category={category.ToSlug()}");
+        }
+
+        return purger.PurgePathsAsync(paths, ct);
+    }
+
+    private static ValueTask PurgeProjectCacheAsync(IEdgeCachePurger purger, Project project, CancellationToken ct)
+    {
+        List<string> paths =
+        [
+            "/",
+            "/projects",
+            $"/projects/{project.Slug}",
+            "/sitemap.xml",
+            "/api/projects",
+        ];
+
+        foreach ((string slug, _) in ProjectCategories.All)
+        {
+            paths.Add($"/projects?category={slug}");
+        }
+
+        return purger.PurgePathsAsync(paths, ct);
     }
 
     private static bool IsHtmxRequest(HttpRequest request) =>

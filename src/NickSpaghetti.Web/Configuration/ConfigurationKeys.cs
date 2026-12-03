@@ -21,4 +21,7 @@ public static class ConfigurationKeys
 
     public const string MigrationsSqlPath = "MIGRATIONS_SQL_PATH";
     public const string SiteUrl = "SITE_URL";
+
+    public const string CloudflareZoneId = "CLOUDFLARE_ZONE_ID";
+    public const string CloudflareCachePurgeToken = "CLOUDFLARE_CACHE_PURGE_TOKEN";
 }
