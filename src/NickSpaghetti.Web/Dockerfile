@@ -42,6 +42,7 @@ RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64")
 COPY src/NickSpaghetti.ServiceDefaults/ src/NickSpaghetti.ServiceDefaults/
 COPY src/NickSpaghetti.Web/ src/NickSpaghetti.Web/
 
+ARG APP_VERSION=dev
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") && \
     dotnet publish src/NickSpaghetti.Web/NickSpaghetti.Web.csproj \
     -c Release \
@@ -51,6 +52,8 @@ RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64")
     -p:Deterministic=true \
     -p:DebugType=none \
     -p:DebugSymbols=false \
+    -p:InformationalVersion="$APP_VERSION" \
+    -p:IncludeSourceRevisionInInformationalVersion=false \
     -o /app/publish
 
 # ==============================================================================

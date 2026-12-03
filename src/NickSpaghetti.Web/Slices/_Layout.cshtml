@@ -44,6 +44,14 @@
     <div class="container footer-inner">
       <span>Nick Spaghetti</span>
       <div class="footer-links">
+        @if (AppVersion.ReleaseUrl is not null)
+        {
+          <a href="@AppVersion.ReleaseUrl" rel="noopener noreferrer">@AppVersion.Display</a>
+        }
+        else
+        {
+          <span>@AppVersion.Display</span>
+        }
         <a href="https://github.com/NickSpaghetti" rel="noopener noreferrer">github</a>
         <a href="/rss.xml">rss</a>
       </div>
