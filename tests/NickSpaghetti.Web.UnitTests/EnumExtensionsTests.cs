@@ -13,8 +13,12 @@ public sealed class EnumExtensionsTests
         Assert.Equal("draft", PostStatusFilter.Draft.ToQueryValue());
         Assert.Equal("published", PostStatusFilter.Published.ToQueryValue());
 
-        Assert.Equal("repo", ProjectCategory.Repo.ToSlug());
-        Assert.Equal("beastcoast", ProjectCategory.BeastCoast.ToSlug());
+        Assert.Equal("software", ProjectCategory.Software.ToSlug());
+        Assert.Equal("games", ProjectCategory.Games.ToSlug());
+        Assert.Equal("infra", ProjectCategory.Infra.ToSlug());
+        Assert.Equal("hardware", ProjectCategory.Hardware.ToSlug());
+        Assert.Equal("3d-printing", ProjectCategory.ThreeDPrinting.ToSlug());
+        Assert.Equal("3d printing", ProjectCategory.ThreeDPrinting.ToLabel());
 
         Assert.Equal("devlog", PostCategory.Devlog.ToSlug());
         Assert.Equal("game-development", PostCategory.GameDevelopment.ToSlug());
@@ -48,8 +52,8 @@ public sealed class EnumExtensionsTests
     [Fact]
     public void TryParseCategories_AcceptsCanonicalWireSlugs()
     {
-        Assert.True(EnumExtensions.TryParseProjectCategory("beastcoast", out ProjectCategory projCat));
-        Assert.Equal(ProjectCategory.BeastCoast, projCat);
+        Assert.True(EnumExtensions.TryParseProjectCategory("3d-printing", out ProjectCategory projCat));
+        Assert.Equal(ProjectCategory.ThreeDPrinting, projCat);
 
         Assert.True(EnumExtensions.TryParsePostCategory("game-development", out PostCategory postCat));
         Assert.Equal(PostCategory.GameDevelopment, postCat);

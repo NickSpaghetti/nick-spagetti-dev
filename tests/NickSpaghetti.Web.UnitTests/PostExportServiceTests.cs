@@ -56,7 +56,7 @@ public sealed class PostExportServiceTests
                 Tagline = "Custom 2D engine",
                 DescriptionMarkdown = "# BeastCoast Architecture",
                 RepoUrl = "https://github.com/NickSpaghetti/beastcoast",
-                Category = "beastcoast",
+                Category = "games",
                 TechTagsJson = "[\"C# 15\"]",
                 FeaturedOrder = 1,
                 CreatedAt = "2026-11-30T08:00:00Z",

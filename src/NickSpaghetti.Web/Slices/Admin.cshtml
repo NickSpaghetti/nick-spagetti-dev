@@ -109,8 +109,10 @@
         <input class="search-input" name="slug" placeholder="slug (e.g. beastcoast-engine)" required />
         <input class="search-input" name="name" placeholder="Project Name" required />
         <select class="search-input" name="category" aria-label="Project category">
-          <option value="@ProjectCategory.Repo.ToSlug()">@ProjectCategory.Repo.ToSlug()</option>
-          <option value="@ProjectCategory.BeastCoast.ToSlug()">@ProjectCategory.BeastCoast.ToSlug()</option>
+          @foreach ((string slug, string label) in ProjectCategories.All)
+          {
+            <option value="@slug">@label</option>
+          }
         </select>
         <label class="reconcile-check" title="Display order on / and /projects (lower numbers appear first)">
           <span class="post-date">order:</span>
@@ -131,11 +133,10 @@
       <div class="form-row">
         <textarea class="search-input form-textarea"
                   name="descriptionMarkdown"
-                  placeholder="# Project architecture &amp; notes..."
+                  placeholder="# Project architecture &amp; notes (optional)..."
                   hx-post="/admin/preview"
                   hx-trigger="input changed delay:300ms"
-                  hx-target="#project-markdown-preview"
-                  required></textarea>
+                  hx-target="#project-markdown-preview"></textarea>
       </div>
       <div class="filter-bar">
         <label>

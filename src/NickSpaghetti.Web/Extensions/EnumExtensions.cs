@@ -37,6 +37,12 @@ public static class EnumExtensions
     public static string ToSlug(this ProjectCategory category) =>
         category.ToStringFast(useMetadataAttributes: true);
 
+    public static string ToLabel(this ProjectCategory category) => category switch
+    {
+        ProjectCategory.ThreeDPrinting => "3d printing",
+        _ => category.ToStringFast(useMetadataAttributes: true),
+    };
+
     public static bool TryParseProjectCategory(ReadOnlySpan<char> value, out ProjectCategory category)
     {
         ReadOnlySpan<char> trimmed = value.Trim();
@@ -150,5 +156,5 @@ public static class EnumExtensions
     }
 
     private static bool IsNumericLike(ReadOnlySpan<char> value) =>
-        value.Length > 0 && (char.IsAsciiDigit(value[0]) || value[0] == '-' || value[0] == '+');
+        int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _);
 }

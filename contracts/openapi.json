@@ -82,8 +82,11 @@
             "in": "query",
             "schema": {
               "enum": [
-                "repo",
-                "beastcoast"
+                "software",
+                "games",
+                "infra",
+                "hardware",
+                "3d-printing"
               ],
               "type": "string"
             }

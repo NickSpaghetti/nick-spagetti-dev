@@ -13,16 +13,14 @@
          hx-get="/projects"
          hx-target="#project-grid"
          hx-push-url="true">all</a>
-      <a class="chip @(Model.ActiveCategory == ProjectCategory.BeastCoast.ToSlug() ? "is-active" : "")"
-         href="/projects?category=@ProjectCategory.BeastCoast.ToSlug()"
-         hx-get="/projects?category=@ProjectCategory.BeastCoast.ToSlug()"
-         hx-target="#project-grid"
-         hx-push-url="true">beastcoast</a>
-      <a class="chip @(Model.ActiveCategory == ProjectCategory.Repo.ToSlug() ? "is-active" : "")"
-         href="/projects?category=@ProjectCategory.Repo.ToSlug()"
-         hx-get="/projects?category=@ProjectCategory.Repo.ToSlug()"
-         hx-target="#project-grid"
-         hx-push-url="true">repos</a>
+      @foreach ((string slug, string label) in ProjectCategories.All)
+      {
+        <a class="chip @(Model.ActiveCategory == slug ? "is-active" : "")"
+           href="/projects?category=@slug"
+           hx-get="/projects?category=@slug"
+           hx-target="#project-grid"
+           hx-push-url="true">@label</a>
+      }
     </div>
   </div>
 

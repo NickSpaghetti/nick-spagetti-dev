@@ -32,7 +32,7 @@ else
         }
         <div class="wii-channel-screen">
           <div class="wii-channel-top">
-            <span class="wii-channel-cat">@project.Category</span>
+            <span class="wii-channel-cat">@ProjectCategories.Label(project.Category)</span>
             @if (project.TechTags.Count > 0)
             {
               <span class="wii-channel-date">@string.Join(" · ", project.TechTags.Take(2))</span>

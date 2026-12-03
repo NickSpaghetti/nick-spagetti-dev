@@ -13,7 +13,7 @@ public sealed partial class ProjectService
     {
         if (category is not null)
         {
-            Validate((new ValidationRule(!IsValidCategory(category), "Category must be 'repo' or 'beastcoast'."), "category"));
+            Validate((new ValidationRule(!IsValidCategory(category), $"Category must be one of: {ProjectCategories.AllowedList}."), "category"));
         }
     }
 
@@ -28,8 +28,7 @@ public sealed partial class ProjectService
             (new ValidationRule(string.IsNullOrWhiteSpace(normalizedSlug) || normalizedSlug.Length > 128, "Slug must contain lowercase letters, numbers, or hyphens (1-128 chars)."), "slug"),
             (new ValidationRule(string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 120, "Name is required (max 120 chars)."), "name"),
             (new ValidationRule(string.IsNullOrWhiteSpace(request.Tagline) || request.Tagline.Trim().Length > 240, "Tagline is required (max 240 chars)."), "tagline"),
-            (new ValidationRule(string.IsNullOrWhiteSpace(request.DescriptionMarkdown), "Description markdown is required."), "descriptionMarkdown"),
-            (new ValidationRule(!IsValidCategory(request.Category.Trim()), "Category must be 'repo' or 'beastcoast'."), "category"),
+            (new ValidationRule(!IsValidCategory(request.Category.Trim()), $"Category must be one of: {ProjectCategories.AllowedList}."), "category"),
             (new ValidationRule(!IsOptionalHttpUrl(request.RepoUrl), "Repo URL must be a valid http(s) URL."), "repoUrl"),
             (new ValidationRule(!IsOptionalHttpUrl(request.LiveUrl), "Live URL must be a valid http(s) URL."), "liveUrl"),
             (new ValidationRule(!IsOptionalHttpUrl(request.CoverImageUrl), "Cover image URL must be a valid http(s) URL."), "coverImageUrl"));

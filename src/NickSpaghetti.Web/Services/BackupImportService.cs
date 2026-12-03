@@ -834,12 +834,7 @@ public sealed partial class BackupImportService(
 
         if (!EnumExtensions.TryParseProjectCategory(category, out _))
         {
-            errors.Add($"Invalid 'category' '{category}'. Must be 'repo' or 'beastcoast'.");
-        }
-
-        if (string.IsNullOrWhiteSpace(body))
-        {
-            errors.Add("Project Markdown description cannot be empty.");
+            errors.Add($"Invalid 'category' '{category}'. Must be one of: {ProjectCategories.AllowedList}.");
         }
 
         if (repoUrl is not null && !IsHttpsUrl(repoUrl))

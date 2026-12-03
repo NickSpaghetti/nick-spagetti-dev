@@ -43,7 +43,7 @@ public sealed partial class HealthEndpointTests
         Assert.Contains("Nick Spaghetti", homeHtml, StringComparison.Ordinal);
 
         // HTMX partial swap on /projects
-        using HttpRequestMessage htmxProjectsReq = new(HttpMethod.Get, "/projects?category=repo");
+        using HttpRequestMessage htmxProjectsReq = new(HttpMethod.Get, "/projects?category=software");
         htmxProjectsReq.Headers.Add("HX-Request", "true");
         HttpResponseMessage htmxProjectsRes = await client.SendAsync(htmxProjectsReq, ct);
         Assert.Equal(HttpStatusCode.OK, htmxProjectsRes.StatusCode);

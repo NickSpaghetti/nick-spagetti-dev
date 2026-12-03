@@ -4,7 +4,7 @@
 <article class="article">
   <header class="article-header">
     <div class="article-meta">
-      <span class="post-cat">@Model.Category</span>
+      <span class="post-cat">@ProjectCategories.Label(Model.Category)</span>
       @if (Model.TechTags.Count > 0)
       {
         <span>&middot; @string.Join(" / ", Model.TechTags)</span>
@@ -31,9 +31,12 @@
     </div>
   }
 
-  <div class="prose">
-    @{ WriteLiteral(Model.RenderedHtml); }
-  </div>
+  @if (!string.IsNullOrWhiteSpace(Model.RenderedHtml))
+  {
+    <div class="prose">
+      @{ WriteLiteral(Model.RenderedHtml); }
+    </div>
+  }
 
   <p class="back-link">
     <a href="/projects">&larr; back to projects</a>

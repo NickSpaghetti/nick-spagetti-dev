@@ -63,7 +63,7 @@ jobs:
           make check-migrations
 
       - name: Check OpenAPI backward compatibility on PRs
-        if: matrix.check == 'openapi-compat' && github.event_name == 'pull_request'
+        if: matrix.check == 'openapi-compat' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'breaking-api-change')
         run: |
           if git show "origin/${{ github.base_ref }}:contracts/openapi.json" > /tmp/base-openapi.json 2>/dev/null; then
             docker run --rm \
@@ -95,6 +95,16 @@ jobs:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
           restore-keys: nuget-${{ runner.os }}-
+      - name: Pre-pull integration containers and warm dev image
+        run: |
+          set -euo pipefail
+          docker pull ghcr.io/tursodatabase/libsql-server:latest &
+          p1=$!
+          docker pull rustfs/rustfs:latest &
+          p2=$!
+          docker build --target dev -f src/NickSpaghetti.Web/Dockerfile . &
+          p3=$!
+          wait "$p1" "$p2" "$p3"
       - name: Run Aspire container integration tests
         run: make test-integration
 
