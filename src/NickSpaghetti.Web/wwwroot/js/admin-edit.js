@@ -40,6 +40,32 @@
     return true;
   }
 
+  /**
+   * @param {string} message
+   * @param {number | null} status
+   * @returns {void}
+   */
+  function reportClientError(message, status) {
+    fetch("/admin/ui/client-errors", {
+      method: "POST",
+      credentials: "same-origin",
+      redirect: "manual",
+      keepalive: true,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "fetch",
+      },
+      body: JSON.stringify({
+        source: "admin-edit",
+        path: window.location.pathname,
+        message: message,
+        status: status,
+      }),
+    }).catch(function () {
+      // Origin unreachable; nothing further can be delivered.
+    });
+  }
+
   /** @returns {void} */
   function mountEditButton() {
     if (!hasAdminHintCookie()) return;
@@ -72,16 +98,22 @@
           clearAdminHintCookie();
           return null;
         }
-        if (!response.ok) return null;
+        if (!response.ok) {
+          if (response.status !== 404) {
+            reportClientError("Unexpected HTTP status fetching edit link.", response.status);
+          }
+          return null;
+        }
         return response.json();
       })
       .then(function (data) {
+        if (!data) return;
         if (
-          !data ||
           !Object.hasOwn(data, "id") ||
           typeof data.id !== "string" ||
           !isSafeId(data.id)
         ) {
+          reportClientError("Edit link response contained an invalid id.", 200);
           return;
         }
 
@@ -95,8 +127,13 @@
 
         slot.replaceChildren(link);
       })
-      .catch(function () {
-        // Silently ignore network errors on public pages.
+      .catch(function (err) {
+        if (err && err.name === "AbortError") return;
+        var detail =
+          err && typeof err.message === "string" && err.message.length > 0
+            ? err.message
+            : "Edit link fetch failed.";
+        reportClientError(detail, null);
       });
   }
 
