@@ -28,6 +28,10 @@
     <script src="/js/prism/prism-autoloader.min.js" defer></script>
     <script src="/js/prism-init.js" defer></script>
   }
+  @if (Model.LoadAdminEditLink)
+  {
+    <script src="/js/admin-edit.js" defer></script>
+  }
 </head>
 <body>
   <header class="site-header">

@@ -9,4 +9,5 @@ public readonly record struct LayoutViewModel(
     bool LoadHtmx = false,
     string? OgImageUrl = null,
     string OgType = "website",
-    bool LoadCodeHighlight = false);
+    bool LoadCodeHighlight = false,
+    bool LoadAdminEditLink = false);

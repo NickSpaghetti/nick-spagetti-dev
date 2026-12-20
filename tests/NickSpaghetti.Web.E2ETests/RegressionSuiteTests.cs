@@ -129,8 +129,24 @@ public sealed class RegressionSuiteTests(ProdAppFixture fixture)
         using HttpResponseMessage forwardedAdminRes = await http.SendAsync(forwardedAdminReq, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, forwardedAdminRes.StatusCode);
         Assert.True(forwardedAdminRes.Headers.TryGetValues("Strict-Transport-Security", out _));
+        Assert.True(forwardedAdminRes.Headers.CacheControl?.NoStore == true);
         Assert.True(forwardedAdminRes.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? cookies));
         Assert.Contains(cookies!, static c => c.Contains(".AspNetCore.Antiforgery", StringComparison.Ordinal) && c.Contains("secure", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(cookies!, static c => c.StartsWith("__Host-ns_admin_ui=1;", StringComparison.Ordinal) && c.Contains("secure", StringComparison.OrdinalIgnoreCase));
+
+        // Verify /admin/ui/edit-link rejects anonymous requests without Set-Cookie and serves private/no-store JSON to admins
+        using HttpResponseMessage anonEditLinkRes = await http.GetAsync($"{fixture.BaseUrl}/admin/ui/edit-link?kind=post&slug=hello-beastcoast", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonEditLinkRes.StatusCode);
+        Assert.True(anonEditLinkRes.Headers.CacheControl?.NoStore == true);
+        Assert.False(anonEditLinkRes.Headers.Contains("Set-Cookie"));
+
+        using HttpRequestMessage authEditLinkReq = new(HttpMethod.Get, $"{fixture.BaseUrl}/admin/ui/edit-link?kind=post&slug=hello-beastcoast");
+        authEditLinkReq.Headers.Add("Cf-Access-Jwt-Assertion", fixture.AdminJwt);
+        using HttpResponseMessage authEditLinkRes = await http.SendAsync(authEditLinkReq, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, authEditLinkRes.StatusCode);
+        Assert.True(authEditLinkRes.Headers.CacheControl?.NoStore == true);
+        string editLinkBody = await authEditLinkRes.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("\"editUrl\":\"/admin/posts/", editLinkBody, StringComparison.Ordinal);
 
         // Verify public edge Cache-Control on full-page load and private/no-store on HTMX fragments
         using HttpResponseMessage devlogsRes = await http.GetAsync($"{fixture.BaseUrl}/devlogs", TestContext.Current.CancellationToken);

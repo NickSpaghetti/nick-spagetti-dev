@@ -16,5 +16,6 @@ namespace NickSpaghetti.Web.Endpoints;
 [JsonSerializable(typeof(CreateProjectRequest))]
 [JsonSerializable(typeof(DeletedResult))]
 [JsonSerializable(typeof(UploadedMedia))]
+[JsonSerializable(typeof(AdminEditLinkDto))]
 [JsonSerializable(typeof(ProblemDetails))]
 internal sealed partial class AppJsonContext : JsonSerializerContext;

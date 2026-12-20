@@ -16,11 +16,58 @@ namespace NickSpaghetti.Web.Endpoints;
 
 internal static class AdminEndpoints
 {
+    private const string AdminUiHintCookieName = "ns_admin_ui";
+    private const string AdminUiHintSecureCookieName = "__Host-ns_admin_ui";
+    private static readonly TimeSpan AdminUiHintCookieMaxAge = TimeSpan.FromHours(24);
+
     public static void MapAdminEndpoints(this WebApplication app)
     {
         RouteGroupBuilder adminUi = app.MapGroup("/admin")
             .ExcludeFromDescription()
             .AddEndpointFilter(RequireCloudflareAccessAsync);
+
+        adminUi.MapGet("/ui/edit-link", async (
+            string? kind,
+            string? slug,
+            IPostService postService,
+            IProjectService projectService,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(slug))
+            {
+                return Results.BadRequest("Slug is required.");
+            }
+
+            if (string.Equals(kind, "post", StringComparison.Ordinal))
+            {
+                PostResult result = await postService.GetBySlugAsync(slug, ct).ConfigureAwait(false);
+                return result switch
+                {
+                    Post post => Results.Json(
+                        new AdminEditLinkDto($"/admin/posts/{Uri.EscapeDataString(post.Id)}/edit"),
+                        AppJsonContext.Default.AdminEditLinkDto),
+                    PostValidationException ex when ex.IsNotFound => Results.NotFound(),
+                    PostValidationException ex => Results.BadRequest(ex.DetailMessage),
+                    PostDependencyException => Results.Problem("Failed to resolve post edit link.", statusCode: StatusCodes.Status500InternalServerError),
+                };
+            }
+
+            if (string.Equals(kind, "project", StringComparison.Ordinal))
+            {
+                ProjectResult result = await projectService.GetBySlugAsync(slug, ct).ConfigureAwait(false);
+                return result switch
+                {
+                    Project project => Results.Json(
+                        new AdminEditLinkDto($"/admin/projects/{Uri.EscapeDataString(project.Id)}/edit"),
+                        AppJsonContext.Default.AdminEditLinkDto),
+                    ProjectValidationException ex when ex.IsNotFound => Results.NotFound(),
+                    ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),
+                    ProjectDependencyException => Results.Problem("Failed to resolve project edit link.", statusCode: StatusCodes.Status500InternalServerError),
+                };
+            }
+
+            return Results.BadRequest("Kind must be 'post' or 'project'.");
+        });
 
         adminUi.MapGet("/", async (
             HttpContext httpContext,
@@ -598,15 +645,28 @@ internal static class AdminEndpoints
 
     private static async ValueTask<object?> RequireCloudflareAccessAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
+        context.HttpContext.Response.Headers.CacheControl = "private, no-store";
+
         IAdminAuthService authService = context.HttpContext.RequestServices.GetRequiredService<IAdminAuthService>();
         string? assertion = context.HttpContext.Request.Headers[HttpHeaderNames.CfAccessJwtAssertion].FirstOrDefault();
 
         AuthResult result = await authService.VerifyCloudflareAccessAsync(assertion, context.HttpContext.RequestAborted).ConfigureAwait(false);
-        return result switch
+        if (result.Value is AuthenticatedAdmin admin)
         {
-            AuthenticatedAdmin admin => await InvokeAuthorizedAsync(context, next, admin).ConfigureAwait(false),
-            UnauthorizedError => Results.Unauthorized(),
-        };
+            bool isHttps = context.HttpContext.Request.IsHttps;
+            string cookieName = isHttps ? AdminUiHintSecureCookieName : AdminUiHintCookieName;
+            context.HttpContext.Response.Cookies.Append(cookieName, "1", new CookieOptions
+            {
+                Path = "/",
+                HttpOnly = false,
+                SameSite = SameSiteMode.Lax,
+                Secure = isHttps,
+                MaxAge = AdminUiHintCookieMaxAge,
+            });
+            return await InvokeAuthorizedAsync(context, next, admin).ConfigureAwait(false);
+        }
+
+        return Results.Unauthorized();
     }
 
     private static ValueTask<object?> RequireBearerTokenAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)

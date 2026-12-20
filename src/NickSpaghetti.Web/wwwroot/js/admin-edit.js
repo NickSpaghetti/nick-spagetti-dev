@@ -1,0 +1,78 @@
+// @ts-check
+(function () {
+  var COOKIE_NAME =
+    window.location.protocol === "https:" ? "__Host-ns_admin_ui" : "ns_admin_ui";
+  var EDIT_URL_PATTERN = /^\/admin\/(posts|projects)\/[A-Za-z0-9_-]+\/edit$/;
+
+  function hasAdminHintCookie() {
+    var pairs = document.cookie.split(";");
+    for (var i = 0; i < pairs.length; i++) {
+      var part = pairs[i].trim();
+      if (part === COOKIE_NAME + "=1") {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function clearAdminHintCookie() {
+    var secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = COOKIE_NAME + "=; Path=/; Max-Age=0; SameSite=Lax" + secure;
+  }
+
+  function mountEditButton() {
+    var slot = document.querySelector("[data-admin-edit-kind][data-admin-edit-slug]");
+    if (!slot) return;
+    if (!hasAdminHintCookie()) return;
+
+    var kind = slot.getAttribute("data-admin-edit-kind");
+    var slug = slot.getAttribute("data-admin-edit-slug");
+    if ((kind !== "post" && kind !== "project") || !slug) return;
+
+    var url =
+      "/admin/ui/edit-link?kind=" +
+      encodeURIComponent(kind) +
+      "&slug=" +
+      encodeURIComponent(slug);
+
+    fetch(url, {
+      method: "GET",
+      credentials: "same-origin",
+      redirect: "manual",
+      headers: { Accept: "application/json" },
+    })
+      .then(function (response) {
+        if (
+          response.type === "opaqueredirect" ||
+          response.status === 401 ||
+          response.status === 403
+        ) {
+          clearAdminHintCookie();
+          return null;
+        }
+        if (!response.ok) return null;
+        return response.json();
+      })
+      .then(function (data) {
+        if (!data || typeof data.editUrl !== "string") return;
+        if (!EDIT_URL_PATTERN.test(data.editUrl)) return;
+
+        var link = document.createElement("a");
+        link.className = "article-edit-btn";
+        link.setAttribute("href", data.editUrl);
+        link.setAttribute("aria-label", "Edit this " + kind);
+        link.textContent = "edit";
+
+        slot.replaceChildren(link);
+      })
+      .catch(function () {
+        // Silently ignore network errors on public pages.
+      });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mountEditButton);
+  } else {
+    mountEditButton();
+  }
+})();

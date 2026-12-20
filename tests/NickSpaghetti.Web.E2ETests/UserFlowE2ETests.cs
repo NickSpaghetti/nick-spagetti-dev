@@ -13,6 +13,15 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
         (IBrowserContext context, IPage page) = await fixture.NewPublicPageAsync();
         await using IBrowserContext _ = context;
 
+        int adminEditLinkRequests = 0;
+        page.Request += (_, req) =>
+        {
+            if (req.Url.Contains("/admin/ui/edit-link", StringComparison.Ordinal))
+            {
+                adminEditLinkRequests++;
+            }
+        };
+
         await page.GotoAsync(fixture.BaseUrl);
         Assert.Equal("~/NickSpaghetti", (await page.Locator(".brand").TextContentAsync())?.Trim());
 
@@ -30,6 +39,7 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
         await page.Locator("a.wii-channel[href='/projects/nick-spagetti-dev']").ClickAsync();
         await page.WaitForURLAsync("**/projects/nick-spagetti-dev");
         Assert.Contains("nick-spagetti-dev", await page.Locator(".article-header h1").TextContentAsync(), StringComparison.Ordinal);
+        Assert.Equal(0, await page.Locator(".article-edit-btn").CountAsync());
 
         // /devlogs HTMX category filter + search -> /posts/{slug}
         await page.GotoAsync($"{fixture.BaseUrl}/devlogs");
@@ -42,6 +52,16 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
         await page.WaitForURLAsync("**/posts/hello-beastcoast");
         Assert.Contains("#dotnet", await page.Locator(".tag-row").TextContentAsync(), StringComparison.Ordinal);
         await page.WaitForSelectorAsync(".prose pre code .token.keyword");
+        Assert.Equal(0, await page.Locator(".article-edit-btn").CountAsync());
+        Assert.Equal(0, adminEditLinkRequests);
+
+        // Forged ns_admin_ui cookie without valid admin auth must not show edit button and must self-clear
+        await context.AddCookiesAsync([new Cookie { Name = "ns_admin_ui", Value = "1", Url = fixture.BaseUrl }]);
+        await page.ReloadAsync();
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        Assert.Equal(0, await page.Locator(".article-edit-btn").CountAsync());
+        string? remainingCookies = await page.EvaluateAsync<string>("() => document.cookie");
+        Assert.DoesNotContain("ns_admin_ui=1", remainingCookies ?? string.Empty, StringComparison.Ordinal);
 
         // /about (verifies Prism is not loaded on pages without code blocks)
         await page.GotoAsync($"{fixture.BaseUrl}/about");
@@ -109,6 +129,18 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
         IResponse? publishedPublic = await page.GotoAsync($"{fixture.BaseUrl}/posts/e2e-draft-post");
         Assert.Equal(200, publishedPublic!.Status);
         Assert.Contains("#playwright-tag", await page.Locator(".tag-row").TextContentAsync(), StringComparison.Ordinal);
+
+        // Logged-in admin sees top-right Edit button on published post and project pages
+        await page.WaitForSelectorAsync(".article-edit-btn");
+        await page.Locator(".article-edit-btn").ClickAsync();
+        await page.WaitForURLAsync("**/admin/posts/*/edit");
+        Assert.Equal("E2E Published Post", await page.Locator("input[name='title']").InputValueAsync());
+
+        await page.GotoAsync($"{fixture.BaseUrl}/projects/nick-spagetti-dev");
+        await page.WaitForSelectorAsync(".article-edit-btn");
+        await page.Locator(".article-edit-btn").ClickAsync();
+        await page.WaitForURLAsync("**/admin/projects/*/edit");
+        Assert.Equal("nick-spagetti-dev", await page.Locator("input[name='name']").InputValueAsync());
 
         // Delete confirmation modal: disabled until exact title typed -> soft delete -> 404 publicly
         await page.GotoAsync($"{fixture.BaseUrl}/admin");

@@ -3,12 +3,15 @@
 
 <article class="article">
   <header class="article-header">
-    <div class="article-meta">
-      <span class="post-cat">@ProjectCategories.Label(Model.Category)</span>
-      @if (Model.TechTags.Count > 0)
-      {
-        <span>&middot; @string.Join(" / ", Model.TechTags)</span>
-      }
+    <div class="article-header-top">
+      <div class="article-meta">
+        <span class="post-cat">@ProjectCategories.Label(Model.Category)</span>
+        @if (Model.TechTags.Count > 0)
+        {
+          <span>&middot; @string.Join(" / ", Model.TechTags)</span>
+        }
+      </div>
+      <div class="article-admin-actions" data-admin-edit-kind="project" data-admin-edit-slug="@Model.Slug"></div>
     </div>
     <h1>@Model.Name</h1>
     <p class="post-summary">@Model.Tagline</p>
@@ -50,5 +53,6 @@
         NavSection.Projects,
         OgImageUrl: Model.CoverImageUrl,
         OgType: "article",
-        LoadCodeHighlight: Model.RenderedHtml.Contains("<code class=\"language-", StringComparison.Ordinal));
+        LoadCodeHighlight: Model.RenderedHtml.Contains("<code class=\"language-", StringComparison.Ordinal),
+        LoadAdminEditLink: true);
 }
