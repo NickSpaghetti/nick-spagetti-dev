@@ -3,10 +3,13 @@
 
 <article class="article">
   <header class="article-header">
-    <div class="article-meta">
-      <span class="post-cat">@PostCategories.Label(Model.Category)</span>
-      <time datetime="@Model.FormattedDate">@Model.FormattedDate</time>
-      <span>&middot; @Model.ReadMinutes min read</span>
+    <div class="article-header-top">
+      <div class="article-meta">
+        <span class="post-cat">@PostCategories.Label(Model.Category)</span>
+        <time datetime="@Model.FormattedDate">@Model.FormattedDate</time>
+        <span>&middot; @Model.ReadMinutes min read</span>
+      </div>
+      <div class="article-admin-actions" data-edit-post-slug="@Model.Slug"></div>
     </div>
     @if (Model.Tags.Count > 0)
     {
@@ -44,5 +47,6 @@
         NavSection.Devlogs,
         OgImageUrl: Model.CoverImageUrl,
         OgType: "article",
-        LoadCodeHighlight: Model.RenderedHtml.Contains("<code class=\"language-", StringComparison.Ordinal));
+        LoadCodeHighlight: Model.RenderedHtml.Contains("<code class=\"language-", StringComparison.Ordinal),
+        LoadAdminEditLink: true);
 }

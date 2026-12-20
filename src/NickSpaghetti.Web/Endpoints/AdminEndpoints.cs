@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Logging;
 using NickSpaghetti.Web.Configuration;
 using NickSpaghetti.Web.Dtos;
 using NickSpaghetti.Web.Extensions;
@@ -14,13 +16,106 @@ using NickSpaghetti.Web.ViewModels;
 
 namespace NickSpaghetti.Web.Endpoints;
 
-internal static class AdminEndpoints
+internal static partial class AdminEndpoints
 {
+    private const string AdminUiHintCookieName = "ns_admin_ui";
+    private const string AdminUiHintSecureCookieName = "__Host-ns_admin_ui";
+    private const int MaxClientErrorReportBytes = 2048;
+    private static readonly TimeSpan AdminUiHintCookieMaxAge = TimeSpan.FromHours(24);
+
     public static void MapAdminEndpoints(this WebApplication app)
     {
         RouteGroupBuilder adminUi = app.MapGroup("/admin")
             .ExcludeFromDescription()
             .AddEndpointFilter(RequireCloudflareAccessAsync);
+
+        adminUi.MapGet("/ui/posts/{slug}/edit-link", async (
+            string slug,
+            IPostService postService,
+            CancellationToken ct) =>
+        {
+            PostResult result = await postService.GetBySlugAsync(slug, ct).ConfigureAwait(false);
+            return result switch
+            {
+                Post post => Results.Json(
+                    new AdminEditLinkDto(post.Id),
+                    AppJsonContext.Default.AdminEditLinkDto),
+                PostValidationException ex when ex.IsNotFound => Results.NotFound(),
+                PostValidationException ex => Results.BadRequest(ex.DetailMessage),
+                PostDependencyException => Results.Problem("Failed to resolve post edit link.", statusCode: StatusCodes.Status500InternalServerError),
+            };
+        });
+
+        adminUi.MapGet("/ui/projects/{slug}/edit-link", async (
+            string slug,
+            IProjectService projectService,
+            CancellationToken ct) =>
+        {
+            ProjectResult result = await projectService.GetBySlugAsync(slug, ct).ConfigureAwait(false);
+            return result switch
+            {
+                Project project => Results.Json(
+                    new AdminEditLinkDto(project.Id),
+                    AppJsonContext.Default.AdminEditLinkDto),
+                ProjectValidationException ex when ex.IsNotFound => Results.NotFound(),
+                ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),
+                ProjectDependencyException => Results.Problem("Failed to resolve project edit link.", statusCode: StatusCodes.Status500InternalServerError),
+            };
+        });
+
+        adminUi.MapPost("/ui/client-errors", async (
+            HttpContext httpContext,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            if (!string.Equals(httpContext.Request.Headers["X-Requested-With"].FirstOrDefault(), "fetch", StringComparison.Ordinal))
+            {
+                return Results.BadRequest("Missing X-Requested-With header.");
+            }
+
+            if (httpContext.Request.ContentLength is > MaxClientErrorReportBytes)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+
+            IHttpMaxRequestBodySizeFeature? bodySizeFeature = httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+            if (bodySizeFeature is { IsReadOnly: false })
+            {
+                bodySizeFeature.MaxRequestBodySize = MaxClientErrorReportBytes;
+            }
+
+            ClientErrorReport? report;
+            try
+            {
+                report = await JsonSerializer.DeserializeAsync(
+                    httpContext.Request.Body,
+                    AppJsonContext.Default.ClientErrorReport,
+                    ct).ConfigureAwait(false);
+            }
+            catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest("Invalid client error payload.");
+            }
+
+            if (report is null || string.IsNullOrWhiteSpace(report.Message))
+            {
+                return Results.BadRequest("Message is required.");
+            }
+
+            string source = SanitizeLogField(report.Source, maxLength: 64, fallback: "unknown");
+            string path = SanitizeLogField(report.Path, maxLength: 128, fallback: "/");
+            string message = SanitizeLogField(report.Message, maxLength: 256, fallback: "Unknown error");
+            int statusCode = report.Status is >= 0 and <= 999 ? report.Status.Value : 0;
+
+            ILogger logger = loggerFactory.CreateLogger("NickSpaghetti.Web.AdminClientErrors");
+            LogAdminClientError(logger, source, path, statusCode, message);
+
+            return Results.NoContent();
+        });
 
         adminUi.MapGet("/", async (
             HttpContext httpContext,
@@ -598,15 +693,28 @@ internal static class AdminEndpoints
 
     private static async ValueTask<object?> RequireCloudflareAccessAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
+        context.HttpContext.Response.Headers.CacheControl = "private, no-store";
+
         IAdminAuthService authService = context.HttpContext.RequestServices.GetRequiredService<IAdminAuthService>();
         string? assertion = context.HttpContext.Request.Headers[HttpHeaderNames.CfAccessJwtAssertion].FirstOrDefault();
 
         AuthResult result = await authService.VerifyCloudflareAccessAsync(assertion, context.HttpContext.RequestAborted).ConfigureAwait(false);
-        return result switch
+        if (result.Value is AuthenticatedAdmin admin)
         {
-            AuthenticatedAdmin admin => await InvokeAuthorizedAsync(context, next, admin).ConfigureAwait(false),
-            UnauthorizedError => Results.Unauthorized(),
-        };
+            bool isHttps = context.HttpContext.Request.IsHttps;
+            string cookieName = isHttps ? AdminUiHintSecureCookieName : AdminUiHintCookieName;
+            context.HttpContext.Response.Cookies.Append(cookieName, "1", new CookieOptions
+            {
+                Path = "/",
+                HttpOnly = false,
+                SameSite = SameSiteMode.Lax,
+                Secure = isHttps,
+                MaxAge = AdminUiHintCookieMaxAge,
+            });
+            return await InvokeAuthorizedAsync(context, next, admin).ConfigureAwait(false);
+        }
+
+        return Results.Unauthorized();
     }
 
     private static ValueTask<object?> RequireBearerTokenAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
@@ -701,6 +809,28 @@ internal static class AdminEndpoints
 
         return false;
     }
+
+    private static string SanitizeLogField(string? value, int maxLength, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return fallback;
+        }
+
+        string trimmed = value.Trim();
+        int len = Math.Min(trimmed.Length, maxLength);
+        return string.Create(len, trimmed, static (span, src) =>
+        {
+            for (int i = 0; i < span.Length; i++)
+            {
+                char ch = src[i];
+                span[i] = char.IsControl(ch) ? ' ' : ch;
+            }
+        });
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Admin UI client error from {Source} on {Path} (HTTP {StatusCode}): {Message}")]
+    private static partial void LogAdminClientError(ILogger logger, string source, string path, int statusCode, string message);
 
     private static async ValueTask<bool> ValidateCsrfAsync(HttpContext httpContext, IAntiforgery antiforgery)
     {

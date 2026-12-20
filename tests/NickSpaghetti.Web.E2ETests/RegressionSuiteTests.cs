@@ -129,8 +129,50 @@ public sealed class RegressionSuiteTests(ProdAppFixture fixture)
         using HttpResponseMessage forwardedAdminRes = await http.SendAsync(forwardedAdminReq, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, forwardedAdminRes.StatusCode);
         Assert.True(forwardedAdminRes.Headers.TryGetValues("Strict-Transport-Security", out _));
+        Assert.True(forwardedAdminRes.Headers.CacheControl?.NoStore == true);
         Assert.True(forwardedAdminRes.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? cookies));
         Assert.Contains(cookies!, static c => c.Contains(".AspNetCore.Antiforgery", StringComparison.Ordinal) && c.Contains("secure", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(cookies!, static c => c.StartsWith("__Host-ns_admin_ui=1;", StringComparison.Ordinal) && c.Contains("secure", StringComparison.OrdinalIgnoreCase));
+
+        // Verify /admin/ui/posts/{slug}/edit-link rejects anonymous requests without Set-Cookie and serves private/no-store JSON to admins
+        using HttpResponseMessage anonEditLinkRes = await http.GetAsync($"{fixture.BaseUrl}/admin/ui/posts/hello-beastcoast/edit-link", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonEditLinkRes.StatusCode);
+        Assert.True(anonEditLinkRes.Headers.CacheControl?.NoStore == true);
+        Assert.False(anonEditLinkRes.Headers.Contains("Set-Cookie"));
+
+        using HttpRequestMessage authEditLinkReq = new(HttpMethod.Get, $"{fixture.BaseUrl}/admin/ui/posts/hello-beastcoast/edit-link");
+        authEditLinkReq.Headers.Add("Cf-Access-Jwt-Assertion", fixture.AdminJwt);
+        using HttpResponseMessage authEditLinkRes = await http.SendAsync(authEditLinkReq, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, authEditLinkRes.StatusCode);
+        Assert.True(authEditLinkRes.Headers.CacheControl?.NoStore == true);
+        string editLinkBody = await authEditLinkRes.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("\"id\":\"", editLinkBody, StringComparison.Ordinal);
+
+        // Verify /admin/ui/client-errors requires auth + X-Requested-With: fetch and returns 204
+        using HttpRequestMessage anonClientErrReq = new(HttpMethod.Post, $"{fixture.BaseUrl}/admin/ui/client-errors")
+        {
+            Content = new StringContent("{\"source\":\"admin-edit\",\"path\":\"/posts/hello-beastcoast\",\"message\":\"test\"}", System.Text.Encoding.UTF8, "application/json"),
+        };
+        using HttpResponseMessage anonClientErrRes = await http.SendAsync(anonClientErrReq, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonClientErrRes.StatusCode);
+
+        using HttpRequestMessage missingHeaderErrReq = new(HttpMethod.Post, $"{fixture.BaseUrl}/admin/ui/client-errors")
+        {
+            Content = new StringContent("{\"source\":\"admin-edit\",\"path\":\"/posts/hello-beastcoast\",\"message\":\"test\"}", System.Text.Encoding.UTF8, "application/json"),
+        };
+        missingHeaderErrReq.Headers.Add("Cf-Access-Jwt-Assertion", fixture.AdminJwt);
+        using HttpResponseMessage missingHeaderErrRes = await http.SendAsync(missingHeaderErrReq, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, missingHeaderErrRes.StatusCode);
+
+        using HttpRequestMessage validClientErrReq = new(HttpMethod.Post, $"{fixture.BaseUrl}/admin/ui/client-errors")
+        {
+            Content = new StringContent("{\"source\":\"admin-edit\",\"path\":\"/posts/hello-beastcoast\",\"message\":\"test error\",\"status\":500}", System.Text.Encoding.UTF8, "application/json"),
+        };
+        validClientErrReq.Headers.Add("Cf-Access-Jwt-Assertion", fixture.AdminJwt);
+        validClientErrReq.Headers.Add("X-Requested-With", "fetch");
+        using HttpResponseMessage validClientErrRes = await http.SendAsync(validClientErrReq, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, validClientErrRes.StatusCode);
+        Assert.True(validClientErrRes.Headers.CacheControl?.NoStore == true);
 
         // Verify public edge Cache-Control on full-page load and private/no-store on HTMX fragments
         using HttpResponseMessage devlogsRes = await http.GetAsync($"{fixture.BaseUrl}/devlogs", TestContext.Current.CancellationToken);
