@@ -146,7 +146,7 @@ public sealed class RegressionSuiteTests(ProdAppFixture fixture)
         Assert.Equal(HttpStatusCode.OK, authEditLinkRes.StatusCode);
         Assert.True(authEditLinkRes.Headers.CacheControl?.NoStore == true);
         string editLinkBody = await authEditLinkRes.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("\"editUrl\":\"/admin/posts/", editLinkBody, StringComparison.Ordinal);
+        Assert.Contains("\"id\":\"", editLinkBody, StringComparison.Ordinal);
 
         // Verify public edge Cache-Control on full-page load and private/no-store on HTMX fragments
         using HttpResponseMessage devlogsRes = await http.GetAsync($"{fixture.BaseUrl}/devlogs", TestContext.Current.CancellationToken);

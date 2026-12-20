@@ -2,7 +2,6 @@
 (function () {
   var COOKIE_NAME =
     window.location.protocol === "https:" ? "__Host-ns_admin_ui" : "ns_admin_ui";
-  var EDIT_URL_PATTERN = /^\/admin\/(posts|projects)\/[A-Za-z0-9_-]+\/edit$/;
 
   function hasAdminHintCookie() {
     var pairs = document.cookie.split(";");
@@ -20,6 +19,22 @@
     document.cookie = COOKIE_NAME + "=; Path=/; Max-Age=0; SameSite=Lax" + secure;
   }
 
+  /** @param {string} value */
+  function isSafeId(value) {
+    if (value.length === 0 || value.length > 64) return false;
+    for (var i = 0; i < value.length; i++) {
+      var c = value.charCodeAt(i);
+      var isDigit = c >= 48 && c <= 57;
+      var isUpper = c >= 65 && c <= 90;
+      var isLower = c >= 97 && c <= 122;
+      var isDashOrUnderscore = c === 45 || c === 95;
+      if (!isDigit && !isUpper && !isLower && !isDashOrUnderscore) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function mountEditButton() {
     var slot = document.querySelector("[data-admin-edit-kind][data-admin-edit-slug]");
     if (!slot) return;
@@ -29,6 +44,7 @@
     var slug = slot.getAttribute("data-admin-edit-slug");
     if ((kind !== "post" && kind !== "project") || !slug) return;
 
+    var segment = kind === "post" ? "posts" : "projects";
     var url =
       "/admin/ui/edit-link?kind=" +
       encodeURIComponent(kind) +
@@ -54,12 +70,13 @@
         return response.json();
       })
       .then(function (data) {
-        if (!data || typeof data.editUrl !== "string") return;
-        if (!EDIT_URL_PATTERN.test(data.editUrl)) return;
+        if (!data || typeof data.id !== "string" || !isSafeId(data.id)) return;
+
+        var editUrl = "/admin/" + segment + "/" + encodeURIComponent(data.id) + "/edit";
 
         var link = document.createElement("a");
         link.className = "article-edit-btn";
-        link.setAttribute("href", data.editUrl);
+        link.setAttribute("href", editUrl);
         link.setAttribute("aria-label", "Edit this " + kind);
         link.textContent = "edit";
 

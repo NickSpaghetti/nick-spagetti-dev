@@ -44,7 +44,7 @@ internal static class AdminEndpoints
                 return result switch
                 {
                     Post post => Results.Json(
-                        new AdminEditLinkDto($"/admin/posts/{Uri.EscapeDataString(post.Id)}/edit"),
+                        new AdminEditLinkDto(post.Id),
                         AppJsonContext.Default.AdminEditLinkDto),
                     PostValidationException ex when ex.IsNotFound => Results.NotFound(),
                     PostValidationException ex => Results.BadRequest(ex.DetailMessage),
@@ -58,7 +58,7 @@ internal static class AdminEndpoints
                 return result switch
                 {
                     Project project => Results.Json(
-                        new AdminEditLinkDto($"/admin/projects/{Uri.EscapeDataString(project.Id)}/edit"),
+                        new AdminEditLinkDto(project.Id),
                         AppJsonContext.Default.AdminEditLinkDto),
                     ProjectValidationException ex when ex.IsNotFound => Results.NotFound(),
                     ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),

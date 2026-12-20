@@ -1,3 +1,3 @@
 namespace NickSpaghetti.Web.Dtos;
 
-public sealed record AdminEditLinkDto(string EditUrl);
+public sealed record AdminEditLinkDto(string Id);
