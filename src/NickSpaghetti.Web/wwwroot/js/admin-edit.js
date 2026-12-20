@@ -3,6 +3,7 @@
   var COOKIE_NAME =
     window.location.protocol === "https:" ? "__Host-ns_admin_ui" : "ns_admin_ui";
 
+  /** @returns {boolean} */
   function hasAdminHintCookie() {
     var pairs = document.cookie.split(";");
     for (var i = 0; i < pairs.length; i++) {
@@ -14,20 +15,24 @@
     return false;
   }
 
+  /** @returns {void} */
   function clearAdminHintCookie() {
     var secure = window.location.protocol === "https:" ? "; Secure" : "";
     document.cookie = COOKIE_NAME + "=; Path=/; Max-Age=0; SameSite=Lax" + secure;
   }
 
-  /** @param {string} value */
+  /**
+   * @param {string} value
+   * @returns {boolean}
+   */
   function isSafeId(value) {
     if (value.length === 0 || value.length > 64) return false;
     for (var i = 0; i < value.length; i++) {
-      var c = value.charCodeAt(i);
-      var isDigit = c >= 48 && c <= 57;
-      var isUpper = c >= 65 && c <= 90;
-      var isLower = c >= 97 && c <= 122;
-      var isDashOrUnderscore = c === 45 || c === 95;
+      var ch = value[i];
+      var isDigit = ch >= "0" && ch <= "9";
+      var isUpper = ch >= "A" && ch <= "Z";
+      var isLower = ch >= "a" && ch <= "z";
+      var isDashOrUnderscore = ch === "-" || ch === "_";
       if (!isDigit && !isUpper && !isLower && !isDashOrUnderscore) {
         return false;
       }
@@ -35,6 +40,7 @@
     return true;
   }
 
+  /** @returns {void} */
   function mountEditButton() {
     var slot = document.querySelector("[data-admin-edit-kind][data-admin-edit-slug]");
     if (!slot) return;
@@ -70,7 +76,14 @@
         return response.json();
       })
       .then(function (data) {
-        if (!data || typeof data.id !== "string" || !isSafeId(data.id)) return;
+        if (
+          !data ||
+          !Object.hasOwn(data, "id") ||
+          typeof data.id !== "string" ||
+          !isSafeId(data.id)
+        ) {
+          return;
+        }
 
         var editUrl = "/admin/" + segment + "/" + encodeURIComponent(data.id) + "/edit";
 
