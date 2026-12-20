@@ -42,20 +42,20 @@
 
   /** @returns {void} */
   function mountEditButton() {
-    var slot = document.querySelector("[data-admin-edit-kind][data-admin-edit-slug]");
-    if (!slot) return;
     if (!hasAdminHintCookie()) return;
 
-    var kind = slot.getAttribute("data-admin-edit-kind");
-    var slug = slot.getAttribute("data-admin-edit-slug");
-    if ((kind !== "post" && kind !== "project") || !slug) return;
+    var postSlot = document.querySelector("[data-edit-post-slug]");
+    var projectSlot = postSlot ? null : document.querySelector("[data-edit-project-slug]");
+    var slot = postSlot || projectSlot;
+    if (!slot) return;
 
-    var segment = kind === "post" ? "posts" : "projects";
-    var url =
-      "/admin/ui/edit-link?kind=" +
-      encodeURIComponent(kind) +
-      "&slug=" +
-      encodeURIComponent(slug);
+    var isPost = Boolean(postSlot);
+    var slug = slot.getAttribute(isPost ? "data-edit-post-slug" : "data-edit-project-slug");
+    if (!slug) return;
+
+    var routeSegment = isPost ? "posts" : "projects";
+    var label = isPost ? "Edit this post" : "Edit this project";
+    var url = "/admin/ui/" + routeSegment + "/" + encodeURIComponent(slug) + "/edit-link";
 
     fetch(url, {
       method: "GET",
@@ -85,12 +85,12 @@
           return;
         }
 
-        var editUrl = "/admin/" + segment + "/" + encodeURIComponent(data.id) + "/edit";
+        var editUrl = "/admin/" + routeSegment + "/" + encodeURIComponent(data.id) + "/edit";
 
         var link = document.createElement("a");
         link.className = "article-edit-btn";
         link.setAttribute("href", editUrl);
-        link.setAttribute("aria-label", "Edit this " + kind);
+        link.setAttribute("aria-label", label);
         link.textContent = "edit";
 
         slot.replaceChildren(link);

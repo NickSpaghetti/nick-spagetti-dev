@@ -26,47 +26,38 @@ internal static class AdminEndpoints
             .ExcludeFromDescription()
             .AddEndpointFilter(RequireCloudflareAccessAsync);
 
-        adminUi.MapGet("/ui/edit-link", async (
-            string? kind,
-            string? slug,
+        adminUi.MapGet("/ui/posts/{slug}/edit-link", async (
+            string slug,
             IPostService postService,
+            CancellationToken ct) =>
+        {
+            PostResult result = await postService.GetBySlugAsync(slug, ct).ConfigureAwait(false);
+            return result switch
+            {
+                Post post => Results.Json(
+                    new AdminEditLinkDto(post.Id),
+                    AppJsonContext.Default.AdminEditLinkDto),
+                PostValidationException ex when ex.IsNotFound => Results.NotFound(),
+                PostValidationException ex => Results.BadRequest(ex.DetailMessage),
+                PostDependencyException => Results.Problem("Failed to resolve post edit link.", statusCode: StatusCodes.Status500InternalServerError),
+            };
+        });
+
+        adminUi.MapGet("/ui/projects/{slug}/edit-link", async (
+            string slug,
             IProjectService projectService,
             CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(slug))
+            ProjectResult result = await projectService.GetBySlugAsync(slug, ct).ConfigureAwait(false);
+            return result switch
             {
-                return Results.BadRequest("Slug is required.");
-            }
-
-            if (string.Equals(kind, "post", StringComparison.Ordinal))
-            {
-                PostResult result = await postService.GetBySlugAsync(slug, ct).ConfigureAwait(false);
-                return result switch
-                {
-                    Post post => Results.Json(
-                        new AdminEditLinkDto(post.Id),
-                        AppJsonContext.Default.AdminEditLinkDto),
-                    PostValidationException ex when ex.IsNotFound => Results.NotFound(),
-                    PostValidationException ex => Results.BadRequest(ex.DetailMessage),
-                    PostDependencyException => Results.Problem("Failed to resolve post edit link.", statusCode: StatusCodes.Status500InternalServerError),
-                };
-            }
-
-            if (string.Equals(kind, "project", StringComparison.Ordinal))
-            {
-                ProjectResult result = await projectService.GetBySlugAsync(slug, ct).ConfigureAwait(false);
-                return result switch
-                {
-                    Project project => Results.Json(
-                        new AdminEditLinkDto(project.Id),
-                        AppJsonContext.Default.AdminEditLinkDto),
-                    ProjectValidationException ex when ex.IsNotFound => Results.NotFound(),
-                    ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),
-                    ProjectDependencyException => Results.Problem("Failed to resolve project edit link.", statusCode: StatusCodes.Status500InternalServerError),
-                };
-            }
-
-            return Results.BadRequest("Kind must be 'post' or 'project'.");
+                Project project => Results.Json(
+                    new AdminEditLinkDto(project.Id),
+                    AppJsonContext.Default.AdminEditLinkDto),
+                ProjectValidationException ex when ex.IsNotFound => Results.NotFound(),
+                ProjectValidationException ex => Results.BadRequest(ex.DetailMessage),
+                ProjectDependencyException => Results.Problem("Failed to resolve project edit link.", statusCode: StatusCodes.Status500InternalServerError),
+            };
         });
 
         adminUi.MapGet("/", async (

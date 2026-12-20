@@ -16,7 +16,7 @@ public sealed class UserFlowE2ETests(ProdAppFixture fixture)
         int adminEditLinkRequests = 0;
         page.Request += (_, req) =>
         {
-            if (req.Url.Contains("/admin/ui/edit-link", StringComparison.Ordinal))
+            if (req.Url.EndsWith("/edit-link", StringComparison.Ordinal))
             {
                 adminEditLinkRequests++;
             }

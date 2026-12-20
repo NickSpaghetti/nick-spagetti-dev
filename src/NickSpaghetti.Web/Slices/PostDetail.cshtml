@@ -9,7 +9,7 @@
         <time datetime="@Model.FormattedDate">@Model.FormattedDate</time>
         <span>&middot; @Model.ReadMinutes min read</span>
       </div>
-      <div class="article-admin-actions" data-admin-edit-kind="post" data-admin-edit-slug="@Model.Slug"></div>
+      <div class="article-admin-actions" data-edit-post-slug="@Model.Slug"></div>
     </div>
     @if (Model.Tags.Count > 0)
     {
