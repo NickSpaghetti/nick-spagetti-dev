@@ -1,12 +1,16 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Aspire -->
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.0" />
     <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.0" />
+
+    <!-- Security transitive pins -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
 
     <!-- ServiceDefaults & OpenTelemetry -->
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
